@@ -128,7 +128,7 @@ def _ref_index(iptv):
     return direct, neutral, dvb
 
 
-def import_bmx_mapping(path, iptv):
+def import_bmx_mapping(path, iptv, allow_url_identity_fallback=True):
     """ID -> original bouquet refs; avoids EPG bound to an unplayable surrogate."""
     if not path or not os.path.isfile(path):
         return {}, {'bmx_channels': 0, 'bmx_matches': 0, 'bmx_unmatched': 0}
@@ -145,7 +145,9 @@ def import_bmx_mapping(path, iptv):
             scanned += 1
             a, b, c = _variants(ref)
             refs = direct.get(a) or neutral.get(b)
-            if not refs and c and len(dvb.get(c, [])) == 1:
+            tail=ref.split(':',10)[-1]
+            has_url=bool(tail.strip(':'))
+            if not refs and c and len(dvb.get(c, [])) == 1 and (allow_url_identity_fallback or not has_url):
                 refs = dvb[c]
             if refs:
                 matched += 1

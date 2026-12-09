@@ -1,5 +1,5 @@
 #!/bin/sh
-# Simple IPTV EPG 3.1.0-r1 - AIO IPTV PL / Pawel Pawelek
+# Simple IPTV EPG - AIO Team / Pawel Pawelek
 set -eu
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/SimpleIPTV_EPG"
 REPO_ARCHIVE="https://github.com/OliOli2013/SimpleIPTV_EPG/archive/refs/heads/main.zip"
@@ -9,6 +9,7 @@ cleanup() { rm -rf "$TEMP"; }
 trap cleanup EXIT HUP INT TERM
 [ -d /usr/lib/enigma2/python/Plugins/Extensions ] || { echo "Enigma2 not found"; exit 1; }
 command -v unzip >/dev/null 2>&1 || { echo "unzip not installed"; exit 1; }
+command -v python3 >/dev/null 2>&1 || { echo "Simple IPTV EPG 4.x requires Python 3; no files were changed."; exit 1; }
 mkdir -p "$TEMP"
 if command -v wget >/dev/null 2>&1; then
     wget -q -O "$TEMP/code.zip" "$REPO_ARCHIVE"

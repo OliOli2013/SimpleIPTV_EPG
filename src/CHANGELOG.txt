@@ -1,3 +1,9 @@
+Simple IPTV EPG 4.0.0 Stable (09.12.2026)
+
+Tryb Wszystkie bukiety IPTV (AUTO) obejmuje listy AIO Team i pozostałe bukiety, także gdy są zainstalowane jednocześnie. Tryb Tylko listy AIO Team (AUTO) ogranicza import do AIO Team.
+
+Wtyczka wykorzystuje jednoznaczne oznaczenia kraju i edycji stacji oraz istniejące mapowania BouquetMakerXtream, jeśli pasują do referencji kanału. Sprawdza kilka źródeł równolegle. Niedostępne źródło nie zatrzymuje sprawdzania kolejnych. Raport pokazuje osobny wynik dla bukietów spoza AIO Team.
+
 Simple IPTV EPG 3.2.6 RC11.1 — menu cleanup (30.10.2026)
 - Usunięto opcję „Usuń picony zastępcze RC8 (tylko nasze)” z menu Narzędzia.
 - Pozostałe funkcje importu EPG i pobierania prawdziwych piconów bez zmian.

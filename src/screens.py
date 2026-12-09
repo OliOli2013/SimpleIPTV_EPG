@@ -205,7 +205,7 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
                 lines = [T_log(line) for line in snapshot.get('lines', [])]
                 if not lines:
                     lines = [T("Pobieranie i mapowanie EPG trwa w tle.")]
-                self['status'].setText(T("Możesz zamknąć wtyczkę. Import i picony będą działały w tle.\n") +
+                self['status'].setText(T("Możesz zamknąć wtyczkę. Import będzie działał w tle.\n") +
                                        '\n'.join(lines[-10:]))
                 self['status'].lastPage()
                 self['status_title'].setText(T("PRACA W TOKU: %s") % (snapshot.get('task') or 'EPG'))
@@ -374,8 +374,8 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
         ok = GLOBAL_WORKER.start_import(self._worker_log, self._done_import, silent=False, force_mapping=bool(force))
         if ok:
             self._refresh_summary()
-            self._append(T("Możesz zamknąć wtyczkę. Import i picony będą działały w tle."))
-            self.session.open(MessageBox, T("Import rozpoczęty. Możesz zamknąć wtyczkę i oglądać TV.\nPobieranie EPG i piconów będzie kontynuowane w tle.\nNie restartuj GUI Enigma2 do zakończenia."), MessageBox.TYPE_INFO, timeout=8)
+            self._append(T("Możesz zamknąć wtyczkę. Import będzie działał w tle."))
+            self.session.open(MessageBox, T("Import rozpoczęty. Możesz zamknąć wtyczkę i oglądać TV.\nImport EPG będzie kontynuowany w tle.\nNie restartuj GUI Enigma2 do zakończenia."), MessageBox.TYPE_INFO, timeout=8)
 
     def _done_import(self, ok, result, silent):
         self._refresh_summary()
@@ -383,9 +383,39 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             if cfg.notify_done.value and ACTIVE_SESSION is not None:
                 ACTIVE_SESSION.open(MessageBox, T("Import EPG zakończony poprawnie.") if ok else T("Import EPG zakończył się błędem: %s") % result.get("error", T("nieznany błąd")), MessageBox.TYPE_INFO, timeout=8)
             return
+        if (result.get("aio_team") or result.get("adaptive")) and ok:
+            d = result.get("epg_delta", {})
+            heading=T("Listy AIO Team") if result.get("aio_team") else T("Wszystkie bukiety IPTV")
+            msg=heading+"\n"+T("Dodano: %s | Uzupełniono: %s\nEPG już było: %s | Nadal brak: %s") % (
+                d.get("added", 0), d.get("completed", 0), d.get("already", 0), d.get("missing", 0))
+            ext=result.get("external_bouquets",{})
+            if ext.get("total") or ext.get("without_reference"):
+                msg+="\n"+T("Poza AIO: %s dodanych, %s uzupełnionych, %s bez użytecznej referencji") % (
+                    ext.get("added",0),ext.get("completed",0),ext.get("without_reference",0))
+            if result.get("engine") == "EPG AUTO 4.0":
+                skipped = result.get("excluded_non_tv", 0)
+                bad_ref = result.get("without_cache_identity", 0)
+                if skipped:
+                    msg += "\n" + T("Pominięto wpisy radia i kamer: %s") % skipped
+                if bad_ref:
+                    msg += "\n" + T("Wpisy bez użytecznej referencji EPG: %s") % bad_ref
+                source_states = [s.get("state") for s in result.get("source_coverage", [])]
+                omitted = sum(s in ("overall_deadline", "transfer_budget") for s in source_states)
+                failed = sum(s not in ("checked", "overall_deadline", "transfer_budget") for s in source_states)
+                if failed or omitted:
+                    msg += "\n" + T("Błędy źródeł: %s | Pominięte przez limit: %s") % (failed, omitted)
+            if d.get("unknown"):
+                msg += "\n" + T("Nie udało się sprawdzić: %s") % d["unknown"]
+            if result.get("epg_cache_saved") is False:
+                msg += "\n" + T("Nie potwierdzono zapisu EPG na dysku.")
+            self.session.open(MessageBox, msg, MessageBox.TYPE_INFO, timeout=0)
+            return
         if ok:
-            msg = T("Import zakończony. SAT: %s kanałów | XMLTV: %s kanałów / %s zdarzeń.") % (
-                result.get("sat_channels", 0), result.get("xml_service_refs", 0), result.get("xml_events", 0))
+            msg = T("Potwierdzone EPG: %s/%s kanałów. XMLTV: %s, SAT: %s, kopia: %s.") % (
+                result.get("verified_channels", 0), result.get("iptv_services", 0),
+                result.get("xml_service_refs", 0), result.get("sat_channels", 0), result.get("cache_channels", 0))
+            if result.get("epg_cache_saved") is False:
+                msg += "\n" + T("Ramówka widoczna, ale nie potwierdzono zapisu na dysku.")
         else:
             msg = T("Import nie powiódł się: %s") % result.get("error", T("sprawdź log"))
         self.session.open(MessageBox, msg, MessageBox.TYPE_INFO, timeout=9)
@@ -423,10 +453,9 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             (T("Zbuduj mapowanie bez importu"), "mapping"),
             (T("Uzupełnij prawdziwe picony IPTV (bez atrap)"), "picons"),
             (T("Napraw błędne referencje IPTV (kopie bezpieczeństwa)"), "repair_refs"),
+            (T("Dlaczego kanał nie ma EPG?"), "epg_why"),
             (T("Diagnostyka"), "diag"),
             (T("Pokaż log"), "log"),
-            (T("Sprawdź aktualizację"), "check_update"),
-            (T("Aktualizuj wtyczkę"), "update"),
             (T("Wyczyść cache mapowania"), "clear_map"),
             (T("Wyczyść pliki tymczasowe"), "clear_tmp"),
             (T("Informacje o projekcie / QR"), "project"),
@@ -458,6 +487,15 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             if not self._busy():
                 self.log_lines = []
                 GLOBAL_WORKER.start_mapping(self._worker_log, self._done_mapping)
+        elif action == "epg_why":
+            report = load_json(REPORT_FILE, {})
+            rows = report.get("channels") or []
+            if not rows:
+                self.session.open(MessageBox, T("Najpierw uruchom import EPG."), MessageBox.TYPE_INFO, timeout=7)
+            else:
+                self.session.openWithCallback(self._show_epg_reason, ChoiceBox,
+                    title=T("Wybierz kanał z ostatniego importu"),
+                    list=[(row.get("name", ""), row.get("status", "")) for row in rows])
         elif action == "diag":
             self.session.open(DiagnosticsScreen)
         elif action == "log":
@@ -479,6 +517,25 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             self._append(T("Usunięto %s plików tymczasowych.") % count)
         elif action == "project":
             self.key_project()
+
+    def _show_epg_reason(self, selected):
+        if not selected:
+            return
+        name, reason = selected
+        messages = {
+            "already_present": "EPG było przed importem. Zachowano je.",
+            "sat_collision": "Referencja wspólna z SAT. Nie nadpisano EPG.",
+            "invalid_or_collision": "Referencja IPTV nieprawidłowa lub koliduje z innym kanałem.",
+            "not_visible": "Znaleziono audycje, ale nie potwierdzono odczytu w Enigma2.",
+            "no_current_programmes": "Znaleziono dopasowanie, ale bez potwierdzonej aktualnej ramówki.",
+            "source_unavailable": "Źródło ramówki było niedostępne lub nie zmieściło się w czasie importu.",
+            "query_failed": "Nie udało się odczytać istniejącej ramówki. Niczego nie nadpisano.",
+            "no_confirmed_match": "Nie potwierdzono dopasowania w sprawdzonych źródłach.",
+            "LOCAL": "Ramówka potwierdzona z ostatniej dobrej kopii.",
+            "SAT": "Ramówka potwierdzona z SAT.",
+        }
+        note = T(messages[reason]) if reason in messages else T("Ramówka potwierdzona. Źródło: %s") % reason
+        self.session.open(MessageBox, name + "\n\n" + note, MessageBox.TYPE_INFO)
 
     def _cleanup_picons_preview(self):
         if self._busy():
@@ -650,7 +707,46 @@ class DiagnosticsScreen(Screen):
         report = load_json(REPORT_FILE, {})
         mapping = load_json(MAPPING_FILE, {})
         meta = mapping.get("_meta", {}) if isinstance(mapping, dict) else {}
-        lines = [
+        delta = report.get("epg_delta", {})
+        diagnostics = []
+        if report.get("engine") == "EPG AUTO 4.0":
+            labels = {
+                "no_confirmed_match": T("Nie znaleziono pewnego odpowiednika"),
+                "no_identified_source": T("Nie rozpoznano źródła dla kanału"),
+                "source_unavailable": T("Nie sprawdzono źródła (limit lub awaria)"),
+                "no_current_programmes": T("Źródło bez aktualnej ramówki"),
+                "edition_conflict": T("Sprzeczne oznaczenia wersji kanału"),
+                "iptv_collision": T("Dwa kanały dzielą referencję IPTV"),
+                "sat_collision": T("Wspólna referencja z SAT"),
+                "not_visible": T("Tuner nie pokazał zaimportowanych danych"),
+                "cache_unknown": T("Tuner nie odpowiedział na odczyt EPG"),
+            }
+            diagnostics = [T("Silnik EPG AUTO 4.0"), T("Pokrycie po imporcie: %s/%s") % (
+                sum(int(delta.get(k, 0)) for k in ("added", "completed", "already")),
+                report.get("iptv_services", "—"))]
+            ext=report.get("external_bouquets",{})
+            if ext.get("total") or ext.get("without_reference"):
+                diagnostics += [T("Poza AIO: %s sprawdzono, %s dodano, %s uzupełniono, %s bez referencji") % (
+                    ext.get("total",0),ext.get("added",0),ext.get("completed",0),ext.get("without_reference",0))]
+            diagnostics += ["  %s: %s" % (labels.get(k, k), v)
+                            for k, v in sorted(report.get("missing_causes", {}).items())]
+            source_labels = {
+                "checked": T("sprawdzono"), "job_deadline": T("przekroczony czas źródła"),
+                "download_deadline": T("przekroczony czas pobrania"),
+                "parse_deadline": T("przekroczony czas odczytu XML"),
+                "overall_deadline": T("pominięte: limit czasu importu"),
+                "transfer_budget": T("pominięte: limit pobierania"),
+                "invalid_xml": T("niepoprawny plik XML"),
+                "no_python_runner": T("brak programu python3"),
+            }
+            diagnostics += ["  %s: %s (%s)" % (r["source"], 
+                            source_labels.get(r.get("state"), r.get("state","—")),
+                            r.get("with_programmes",0)) for r in report.get("source_coverage", [])]
+            diagnostics.append("")
+        lines = diagnostics + [
+            T("AIO Team: dodano %s, uzupełniono %s, EPG już było %s, nadal brak %s.") % (
+                delta.get("added", 0), delta.get("completed", 0), delta.get("already", 0),
+                delta.get("missing", 0)) if report.get("aio_team") else "",
             T("Wersja wtyczki: %s") % PLUGIN_VERSION,
             "Python: %s.%s.%s" % sys.version_info[:3],
             T("Wybrane źródło: %s") % cfg.source_select.value,
@@ -665,7 +761,7 @@ class DiagnosticsScreen(Screen):
             T("Błędy eEPGCache: %s") % state.get("last_inject_errors", "—"),
             T("Picony IPTV: %s") % ((report.get('picons') or {}).get('created', '—') if isinstance(report, dict) else '—'),
             T("Picony podpisane nazwą (zastępcze): %s") % ((report.get('picons') or {}).get('fallback', '—') if isinstance(report, dict) else '—'),
-            T("IPTV z EPG: %s z %s") % (report.get('xml_service_refs', '—'), report.get('iptv_services', '—')),
+            T("IPTV z EPG: %s z %s") % (report.get('verified_channels', report.get('xml_service_refs', '—')), report.get('iptv_services', '—')),
             T("Bez typowej ramówki (oszacowanie): %s") % ((report.get('epg_autopilot') or {}).get('likely_unscheduled_heuristic', '—')),
             T("Kanały z EPG: %s") % (', '.join((report.get('matched_channel_names') or [])[:7]) or '—'),
             T("Uzupełniające źródła: %s") % (len(report.get('extra_sources') or []) if isinstance(report, dict) else '—'),

@@ -3,10 +3,11 @@ from __future__ import absolute_import, print_function
 
 SOURCE_DEFINITIONS = [
     {"id": "BMX_AUTO", "label_pl": "BouquetMakerXtream - EPG dostawcy (AUTO)", "label_en": "BouquetMakerXtream - provider EPG (AUTO)", "urls": []},
+    {"id": "AIO_LISTS", "label_pl": "Tylko listy AIO Team (AUTO)", "label_en": "AIO Team channel lists only (AUTO)", "urls": ["https://epg.ovh/pl.gz"]},
     {
         "id": "AUTO_AIO",
-        "label_pl": "AUTO AIO Polska - zgodność z ustawieniami 2.x",
-        "label_en": "AUTO AIO Poland - 2.x settings compatibility",
+        "label_pl": "Wszystkie bukiety IPTV (AUTO)",
+        "label_en": "All IPTV bouquets (AUTO)",
         "urls": [
             "https://epg.ovh/pltv.gz",
             "https://epgshare01.online/epgshare01/epg_ripper_PL1.xml.gz",

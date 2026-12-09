@@ -2,12 +2,12 @@
 from __future__ import absolute_import, print_function
 
 PLUGIN_TITLE = "Simple IPTV EPG"
-PLUGIN_VERSION = "3.2.6"
-PLUGIN_BUILD = "rc11.1-menu-cleanup"
+PLUGIN_VERSION = "4.0.0"
+PLUGIN_BUILD = "stable"
 PLUGIN_AUTHOR = "Paweł Pawełek"
 PLUGIN_EMAIL = "aio-iptv@wp.pl"
 PROJECT_NAME = "AIO IPTV PL"
-PROJECT_URL = "https://olioli2013.github.io/aio-iptv-projekt/"
+PROJECT_URL = "https://aio-iptv-projekt.pages.dev/"
 SUPPORT_URL = "https://buycoffee.to/pawelpawelek/rozwoj-strony-aio-iptv-pl-i-darmowych-projektow-enigma2"
 REPOSITORY_URL = "https://github.com/OliOli2013/SimpleIPTV_EPG"
 REMOTE_VERSION_URL = "https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/version"

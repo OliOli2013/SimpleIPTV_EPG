@@ -164,7 +164,7 @@ def is_live_iptv(ref, name):
     for marker in ["/movie/", "/series/", "/vod/", "type=movie", "type=series", "catchup", "timeshift"]:
         if marker in lower_ref:
             return False
-    for marker in [" VOD", "SERIALE", "SERIAL", "XXX VOD", "KINO VOD", "FILMY VOD", "MOVIES"]:
+    for marker in [" VOD", "XXX VOD", "KINO VOD", "FILMY VOD"]:
         if marker in upper_name:
             return False
     return True
@@ -200,12 +200,11 @@ def _name_from_service_ref(ref):
     return ""
 
 
-def _scan_from_files():
+def _scan_from_files(base="/etc/enigma2"):
     iptv = []
     sat_services = []
     skipped = 0
     seen = set()
-    base = "/etc/enigma2"
     try:
         filenames = sorted([name for name in os.listdir(base) if name.startswith("userbouquet") and name.endswith(".tv")])
     except Exception:
@@ -225,7 +224,7 @@ def _scan_from_files():
                                 seen.add(current_ref)
                                 if is_iptv_ref(current_ref):
                                     if is_live_iptv(current_ref, name):
-                                        iptv.append(build_service_entry(current_ref, name))
+                                        iptv.append(dict(build_service_entry(current_ref, name), bouquet=filename))
                                     else:
                                         skipped += 1
                                 elif current_ref.startswith("1:0:"):
@@ -239,7 +238,7 @@ def _scan_from_files():
                     if current_ref not in seen and name and "###" not in name and "---" not in name:
                         if is_iptv_ref(current_ref):
                             if is_live_iptv(current_ref, name):
-                                iptv.append(build_service_entry(current_ref, name))
+                                iptv.append(dict(build_service_entry(current_ref, name), bouquet=filename))
                             else:
                                 skipped += 1
                         elif current_ref.startswith("1:0:"):
