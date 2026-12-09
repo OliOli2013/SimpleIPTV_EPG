@@ -20,6 +20,10 @@ Pakiet przeznaczony jest dla obrazów Enigma2 z Pythonem 3 i OPKG. Przy przejśc
 
 Brak ramówki może wynikać z braku bieżącego programu u źródła, niejednoznacznego dopasowania lub nieużytecznej referencji kanału. Wtyczka nie dostarcza list IPTV ani strumieni. Import EPG nie wymaga osobnej wtyczki EPGImport.
 
+## Picony IPTV
+
+W otwartej wtyczce naciśnij **MENU** na pilocie i wybierz **Uzupełnij prawdziwe picony IPTV (bez atrap)**. To osobna funkcja od zielonego przycisku **Importuj EPG**. Wtyczka dodaje logotypy tam, gdzie znajdzie dopasowanie.
+
 ## Źródła i zgłoszenia
 
 - Katalog: [iptv-org/api](https://github.com/iptv-org/api).
