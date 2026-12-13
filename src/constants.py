@@ -2,7 +2,7 @@
 from __future__ import absolute_import, print_function
 
 PLUGIN_TITLE = "Simple IPTV EPG"
-PLUGIN_VERSION = "4.0.0"
+PLUGIN_VERSION = "4.0.1-r1"
 PLUGIN_BUILD = "stable"
 PLUGIN_AUTHOR = "Paweł Pawełek"
 PLUGIN_EMAIL = "aio-iptv@wp.pl"

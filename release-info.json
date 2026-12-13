@@ -1,0 +1,5 @@
+{
+  "tag": "4.0.1",
+  "title": "Simple IPTV EPG 4.0.1-r1 Stable",
+  "notes": "Spójne rozpoznawanie UK i GB bez zmiany ograniczeń dla różnych edycji stacji oraz SAT. Kontrola rewizji, obsługa wersji testowych i paczki IPK i DEB. Wymaga Pythona 3."
+}

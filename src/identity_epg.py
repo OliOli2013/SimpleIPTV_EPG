@@ -94,6 +94,11 @@ def name_index():
     except (IOError,ValueError):
         return {}
 
+def canonical_market(value):
+    code = to_text(value or '').strip().upper()
+    return COUNTRY.get(code, code)
+
+
 def profile(svc, index, external_names=None):
     name=to_text(svc['name'])
     c,label,conflict=market_and_label(name)
@@ -152,6 +157,7 @@ def profile(svc, index, external_names=None):
     ids=set(to_text(i).lower() for i in svc.get('id_hints',[]) if i)
     if official:
         canonical,market,official_label=official
+        market=canonical_market(market)
         if platform=='rakuten':
             edition=canonical.partition('@')[2].lower()
             edition_market={'poland':'PL','germany':'DE','unitedkingdom':'GB','france':'FR',
@@ -168,14 +174,14 @@ def profile(svc, index, external_names=None):
         if not label: label=official_label
     if not country and not platform and external_names is not None and label and not conflict:
         if label in external_names:
-            country=external_names[label]
+            country=canonical_market(external_names[label])
     if not country and svc.get('bouquet') in AIO_POLISH:
         # In a Polish bouquet, country alone is still not an identity: we
         # require a unique full-name match in a Polish guide below.
         country='PL'
     if (svc.get('bouquet')=='userbouquet.azman_tvp.tv' and
             not re.match(r'^tvp(?:[0-9]|[a-z])',label)):
-        country=c or (official[1] if official else '')
+        country=c or (market if official else '')
     if label in NO_MATCH or len(label)<3:
         label=''
     return (platform,pid,country,label,tuple(sorted(ids)),conflict)
@@ -187,7 +193,7 @@ def source_jobs(profiles, legacy):
         if platform and (pid or (platform=='rakuten' and market and label)):
             jobs[PLATFORMS[platform]].add(identity)
         if not platform and (label or ids):
-            for source in COUNTRY_FEEDS.get(market, ()):
+            for source in COUNTRY_FEEDS.get(canonical_market(market), ()):
                 jobs[source].add(identity)
     for identity, routes in legacy.items():
         # Legacy exceptions are fallback only and never override explicit

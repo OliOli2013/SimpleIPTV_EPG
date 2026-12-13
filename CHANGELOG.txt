@@ -1,3 +1,7 @@
+Simple IPTV EPG 4.0.1-r1 Stable (13.12.2026)
+
+Wspólna identyfikacja UK/GB, kontrola rewizji i kanału aktualizacji oraz paczka DEB.
+
 Simple IPTV EPG 4.0.0 Stable (09.12.2026)
 
 Tryb Wszystkie bukiety IPTV (AUTO) obejmuje listy AIO Team i pozostałe bukiety, także gdy są zainstalowane jednocześnie. Tryb Tylko listy AIO Team (AUTO) ogranicza import do AIO Team.

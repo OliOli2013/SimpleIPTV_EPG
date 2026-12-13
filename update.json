@@ -1,0 +1,9 @@
+{
+  "version": "4.0.1-r1",
+  "channel": "stable",
+  "package": "enigma2-plugin-extensions-simpleiptvepg",
+  "ipk": "https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/enigma2-plugin-extensions-simpleiptvepg_4.0.1-r1_all.ipk",
+  "sha256_ipk": "631520f437239aeee487bc9828994ada3fff6031cd167526b5135efd1ba48790",
+  "deb": "https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/enigma2-plugin-extensions-simpleiptvepg_4.0.1-r1_all.deb",
+  "sha256_deb": "631520f437239aeee487bc9828994ada3fff6031cd167526b5135efd1ba48790"
+}

@@ -1,0 +1,74 @@
+name: Verify and publish packages
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Run regression checks and prepare verified files
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
+          mkdir -p "$RUNNER_TEMP/verified"
+          python3 -m unittest discover -s tests -v
+          sh -n installer.sh
+          test "$(cat version)" = "$(jq -r .tag release-info.json)"
+          sh build.sh
+          git diff --exit-code -- dist update.json
+          (cd dist && sha256sum -c SHA256SUMS)
+          version=$(jq -r .version update.json)
+          cp dist/*_"$version"_all.{ipk,deb} update.json "$RUNNER_TEMP/verified/"
+          cp release-info.json "$RUNNER_TEMP/verified/"
+          cd "$RUNNER_TEMP/verified"
+          sha256sum -- *.ipk *.deb > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified
+          path: |
+            ${{ runner.temp }}/verified/*
+          if-no-files-found: error
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified
+      - name: Publish once, preserving existing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          tag=$(jq -er '.tag | select(test("^v?[0-9]+([.][0-9]+){1,2}(-r[0-9]+)?$"))' release-info.json)
+          title=$(jq -er '.title' release-info.json)
+          notes=$(jq -er '.notes' release-info.json)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            mkdir check
+            gh release download "$tag" --dir check
+            (cd check && sha256sum -c ../SHA256SUMS)
+            exit 0
+          fi
+          files=(*.ipk *.deb SHA256SUMS)
+          if test -f update.json; then files+=(update.json); fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --notes "$notes" "${files[@]}"

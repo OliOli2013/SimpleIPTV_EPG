@@ -4,9 +4,18 @@ set -eu
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/SimpleIPTV_EPG"
 REPO_ARCHIVE="https://github.com/OliOli2013/SimpleIPTV_EPG/archive/refs/heads/main.zip"
 TEMP="/tmp/simpleiptvepg_install_$$"
-BACKUP="$TEMP/backup"
-cleanup() { rm -rf "$TEMP"; }
-trap cleanup EXIT HUP INT TERM
+WORK=''
+cleanup() {
+    if [ -n "$WORK" ]; then
+        if [ -d "$WORK/old" ] && [ ! -e "$PLUGIN_DIR" ]; then
+            mv "$WORK/old" "$PLUGIN_DIR" || return 1
+        fi
+        rm -rf "$WORK"
+    fi
+    rm -rf "$TEMP"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 [ -d /usr/lib/enigma2/python/Plugins/Extensions ] || { echo "Enigma2 not found"; exit 1; }
 command -v unzip >/dev/null 2>&1 || { echo "unzip not installed"; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "Simple IPTV EPG 4.x requires Python 3; no files were changed."; exit 1; }
@@ -22,16 +31,17 @@ fi
 unzip -q "$TEMP/code.zip" -d "$TEMP"
 SRC="$TEMP/SimpleIPTV_EPG-main/src"
 [ -s "$SRC/plugin.py" ] && [ -s "$SRC/worker.py" ] && [ -s "$SRC/epgimport_bridge.py" ] || { echo "Incomplete plugin source"; exit 1; }
-if [ -d "$PLUGIN_DIR" ]; then
-    mv "$PLUGIN_DIR" "$BACKUP"
-fi
-if ! mkdir -p "$PLUGIN_DIR" || ! cp -a "$SRC"/. "$PLUGIN_DIR"/; then
-    echo "Install failed - restoring previous version"
-    rm -rf "$PLUGIN_DIR"
-    if [ -d "$BACKUP" ]; then mv "$BACKUP" "$PLUGIN_DIR"; fi
-    exit 1
-fi
-find "$PLUGIN_DIR" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete 2>/dev/null || true
-find "$PLUGIN_DIR" -type d -name __pycache__ -exec rm -rf {} \; 2>/dev/null || true
-chmod 755 "$PLUGIN_DIR"
+WORK=$(mktemp -d "$(dirname "$PLUGIN_DIR")/.epg.XXXXXX")
+mkdir "$WORK/new"
+cp -a "$SRC"/. "$WORK/new/"
+python3 - "$WORK/new" <<'VALIDATE'
+import sys, os
+for name in os.listdir(sys.argv[1]):
+    if name.endswith('.py'):
+        with open(os.path.join(sys.argv[1], name), 'rb') as f:
+            compile(f.read(), name, 'exec')
+VALIDATE
+chmod 755 "$WORK/new"
+if [ -d "$PLUGIN_DIR" ]; then mv "$PLUGIN_DIR" "$WORK/old"; fi
+mv "$WORK/new" "$PLUGIN_DIR"
 echo "Simple IPTV EPG installed. Restart Enigma2 GUI from its menu."

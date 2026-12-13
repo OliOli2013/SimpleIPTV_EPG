@@ -984,36 +984,40 @@ def load_overrides():
     return payload if isinstance(payload, dict) else {}
 
 
+def _version_tuple(value):
+    version = re.match(r"^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[ -]?(beta|rc)[. -]?(\d*)|[ -]stable)?(?:-r(\d+))?$",
+                       to_text(value).strip().lower())
+    if not version:
+        return None
+    major, minor, patch, phase, seq, revision = version.groups()
+    return (int(major), int(minor), int(patch or 0),
+            {"beta": 0, "rc": 1, None: 2}[phase], int(seq or 0), int(revision or 0))
+
+
 def read_remote_version(timeout=20):
-    try:
-        request = Request(REMOTE_VERSION_URL, headers={"User-Agent": "SimpleIPTVEPG/3.0"})
-        response = urlopen(request, timeout=timeout)
+    # Old installations still use the numeric /version file. New ones also see
+    # package revisions and the release channel via the canonical manifest.
+    import json
+    for url in (REMOTE_VERSION_URL.rsplit("/", 1)[0] + "/update.json", REMOTE_VERSION_URL):
         try:
-            data = to_text(response.read(128)).strip()
-        finally:
+            request = Request(url, headers={"User-Agent": "SimpleIPTVEPG/4"})
+            response = urlopen(request, timeout=timeout)
             try:
+                data = to_text(response.read(8192)).strip()
+            finally:
                 response.close()
-            except Exception:
-                pass
-        if re.match(r"^\d+(?:\.\d+){1,3}$", data):
-            return data
-    except Exception as error:
-        log_message("remote version check failed: %s" % error)
+            if url.endswith(".json"):
+                data = json.loads(data)["version"]
+            if _version_tuple(data) is not None:
+                return data
+        except Exception as error:
+            log_message("remote version check failed: %s" % error)
     return ""
 
 
-def _version_tuple(value):
-    out = []
-    for part in to_text(value).split("."):
-        try:
-            out.append(int(part))
-        except Exception:
-            out.append(0)
-    return tuple(out)
-
-
 def is_newer_version(remote, local):
-    return _version_tuple(remote) > _version_tuple(local)
+    new, current = _version_tuple(remote), _version_tuple(local)
+    return new is not None and current is not None and new > current
 
 
 def safe_update_plugin(log_cb=None):
