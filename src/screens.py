@@ -183,6 +183,13 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
         except AttributeError:
             self._live_timer_connection = self._live_timer.timeout.connect(self._poll_worker)
         self._rebuild_config()
+        # OpenPLi creates ScrollLabel.long_text during GUIcreate. Neither
+        # lastPage() nor a worker callback may scroll while it is still None.
+        self.onLayoutFinish.append(self._start_status)
+
+    def _start_status(self):
+        if self.closed:
+            return
         self._refresh_summary()
         if GLOBAL_WORKER.running:
             self._append(T("Trwa zadanie: %s") % (GLOBAL_WORKER.task_name or "EPG"))
@@ -190,8 +197,7 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
                 self._append(GLOBAL_WORKER.last_progress)
         else:
             self._append(tr("ready"))
-        self._poll_worker()
-        self._live_timer.start(1300, False)
+        self._poll_worker()  # schedules the next poll itself
 
     def _poll_worker(self):
         # The worker survives closing/reopening the plugin GUI.
@@ -700,7 +706,7 @@ class DiagnosticsScreen(Screen):
             "cancel": self.close, "red": self.close, "green": self.refresh,
             "up": self["content"].pageUp, "down": self["content"].pageDown,
         }, -2)
-        self.refresh()
+        self.onLayoutFinish.append(self.refresh)
 
     def refresh(self):
         state = load_state()
@@ -804,7 +810,7 @@ class LogScreen(Screen):
             "cancel": self.close, "red": self.close, "green": self.clear,
             "up": self["content"].pageUp, "down": self["content"].pageDown,
         }, -2)
-        self.refresh()
+        self.onLayoutFinish.append(self.refresh)
 
     def refresh(self):
         try:

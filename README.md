@@ -1,6 +1,10 @@
-# Simple IPTV EPG 4.0.2 Stable
+# Simple IPTV EPG 4.0.3 Stable
 
 **Paweł Pawełek · AIO Team** · Wtyczka dla Enigma2 do uzupełniania EPG i piconów kanałów IPTV.
+
+## Zmiany w 4.0.3-r1
+
+OpenPLi 10.0. Usunięto awarię przy otwieraniu wtyczki oraz okna logu. Przewijanie statusu i odczyt postępu trwającego importu zaczynają się po utworzeniu elementów ekranu. Zachowano poprawione zależności pakietu IPK z wersji 4.0.2.
 
 ## Zmiany w 4.0.2-r1
 
@@ -20,11 +24,11 @@ Nowy mechanizm rozpoznaje m.in. kanały Pluto TV, Samsung TV Plus i Plex. Nie zg
 
 ## Instalacja
 
-1. Pobierz pakiet IPK z [GitHub Releases](https://github.com/OliOli2013/SimpleIPTV_EPG/releases/tag/4.0.2) albo [bezpośrednio z repozytorium](https://github.com/OliOli2013/SimpleIPTV_EPG/raw/refs/heads/main/dist/enigma2-plugin-extensions-simpleiptvepg_4.0.2-r1_all.ipk) i skopiuj go do `/tmp` na tunerze.
-2. W systemie z OPKG najpierw odśwież listy pakietów poleceniem `opkg update`. Po udanym odświeżeniu wykonaj `opkg install /tmp/enigma2-plugin-extensions-simpleiptvepg_4.0.2-r1_all.ipk`.
+1. Pobierz pakiet IPK z [GitHub Releases](https://github.com/OliOli2013/SimpleIPTV_EPG/releases/tag/4.0.3) albo [bezpośrednio z repozytorium](https://github.com/OliOli2013/SimpleIPTV_EPG/raw/refs/heads/main/dist/enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.ipk) i skopiuj go do `/tmp` na tunerze.
+2. W systemie z OPKG najpierw odśwież listy pakietów poleceniem `opkg update`. Po udanym odświeżeniu wykonaj `opkg install /tmp/enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.ipk`.
 3. Uruchom ponownie GUI Enigma2. Otwórz wtyczkę, wybierz źródło i użyj zielonego przycisku **Importuj EPG**.
 
-Na obrazie z DPKG użyj pliku DEB oraz polecenia `dpkg -i /tmp/enigma2-plugin-extensions-simpleiptvepg_4.0.2-r1_all.deb`. Wymagany jest Python 3. Przy przejściu z bety serii 4.0.0 użyj IPK: wcześniejszy mechanizm sprawdzania aktualizacji nie odróżnia bety od Stable o tym samym numerze. Nie trzeba usuwać `epg.dat` ani ponownie wgrywać list. Instalator repozytorium pozostaje dostępny dla dotychczasowych użytkowników.
+Na obrazie z DPKG użyj pliku DEB oraz polecenia `dpkg -i /tmp/enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.deb`. Wymagany jest Python 3. Przy przejściu z bety serii 4.0.0 użyj IPK: wcześniejszy mechanizm sprawdzania aktualizacji nie odróżnia bety od Stable o tym samym numerze. Nie trzeba usuwać `epg.dat` ani ponownie wgrywać list. Instalator repozytorium pozostaje dostępny dla dotychczasowych użytkowników.
 
 Brak ramówki może wynikać z braku bieżącego programu u źródła, niejednoznacznego dopasowania lub nieużytecznej referencji kanału. Wtyczka nie dostarcza list IPTV ani strumieni. Import EPG nie wymaga osobnej wtyczki EPGImport.
 

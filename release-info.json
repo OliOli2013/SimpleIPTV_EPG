@@ -1,5 +1,5 @@
 {
-  "tag": "4.0.2",
-  "title": "Simple IPTV EPG 4.0.2-r1 Stable",
-  "notes": "Poprawione zależności instalacyjne dla OpenPLi 10.0 i obrazów OPKG. IPK wymaga modułów Python 3 używanych przez wtyczkę, w tym difflib, JSON i obsługi kompresji. DEB zachowuje zależność python3. Zasady importowania EPG oraz ustawienia pozostają bez zmian. Przed instalacją IPK zalecane jest opkg update. Po instalacji uruchom ponownie GUI."
+  "tag": "4.0.3",
+  "title": "Simple IPTV EPG 4.0.3-r1 Stable",
+  "notes": "OpenPLi 10.0. Usunięto awarię przy otwieraniu wtyczki oraz okna logu. Przewijanie statusu i odczyt postępu trwającego importu zaczynają się po utworzeniu elementów ekranu. Zachowano poprawione zależności pakietu IPK z wersji 4.0.2. Po aktualizacji uruchom ponownie GUI Enigma2."
 }
