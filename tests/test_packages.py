@@ -51,3 +51,33 @@ class Packages(unittest.TestCase):
                 if name.endswith('.py'):
                     compile(content, name, 'exec')
             self.assertTrue({'plugin.py','worker.py','screens.py','version','channel_name_index.json.gz','stream_identity_index.json.gz'} <= names)
+
+    def test_installer_matches_manifest_and_runs_native_manager(self):
+        import os
+        import tempfile
+        manifest = json.loads((ROOT / 'update.json').read_text())
+        script = (ROOT / 'installer.sh').read_text()
+        # Run the real shell with local fixtures, without system changes or network.
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            script = script.replace('/usr/lib/enigma2/python/Plugins/Extensions', work)
+            for name in ['curl','dpkg','opkg']:
+                tool = folder / name
+                tool.write_text('#!/bin/sh\nset -eu\n' + (
+                    'while test "$1" != -o; do shift; done\ncp "$FIXTURE" "$2"\n' if name == 'curl'
+                    else 'echo "'+name+' $1 $(basename "$2")" >> "$OUT"\n'))
+                tool.chmod(0o755)
+            for fmt, expected in [('ipk','opkg install'),('deb','dpkg -i')]:
+                if fmt == 'deb':
+                    (folder/'opkg').unlink()
+                    script = script.replace('command -v opkg', 'command -v nonexistent_opkg')
+                name = manifest[fmt].split('/')[-1]
+                output = folder / (fmt+'.out')
+                env = dict(os.environ,PATH=work+':'+os.environ['PATH'],OUT=str(output),FIXTURE=str(ROOT/'dist'/name))
+                subprocess.run(['sh','-c',script],env=env,check=True,capture_output=True)
+                self.assertEqual(output.read_text().strip(), expected+' '+name)
+                env['FIXTURE']=str(ROOT/'version')
+                failed=subprocess.run(['sh','-c',script],env=env,capture_output=True)
+                self.assertNotEqual(failed.returncode,0)
+                self.assertIn(b'SHA-256', failed.stderr)
+                self.assertEqual(len(output.read_text().splitlines()),1)
