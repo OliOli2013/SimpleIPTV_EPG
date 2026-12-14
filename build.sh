@@ -9,23 +9,31 @@ trap 'rm -rf "$d"' EXIT
 mkdir -p "$d/data/$base" "$d/control" dist
 cp src/*.py src/*.md src/*.png src/*.gz src/*.json src/*.txt src/version src/LICENSE "$d/data/$base/"
 chmod 644 "$d/data/$base/"*
+# OPKG resolves OpenEmbedded's split Python packages. DPKG uses python3.
+export LC_ALL=C
+printf '2.0\n' > "$d/debian-binary"
+tar --sort=name --format=gnu --owner=0 --group=0 --mtime=@0 -C "$d/data" -czf "$d/data.tar.gz" ./usr
+for ext in ipk deb; do
+  if [ "$ext" = ipk ]; then
+    depends="enigma2, python3-core, python3-compression, python3-difflib, python3-json, python3-netclient, python3-xml"
+  else
+    depends="enigma2, python3"
+  fi
 cat > "$d/control/control" <<EOF
 Package: $name
 Version: $version
 Maintainer: Paweł Pawełek <aio-iptv@wp.pl>
-Depends: enigma2, python3
+Depends: $depends
 Architecture: all
 Section: extra
 Priority: optional
 Description: Simple IPTV EPG for Enigma2
  Matches IPTV schedules by region and platform and preserves existing EPG entries.
 EOF
-printf '2.0\n' > "$d/debian-binary"
-for f in control data; do
-  tar --sort=name --format=gnu --owner=0 --group=0 --mtime=@0 -C "$d/$f" -czf "$d/$f.tar.gz" .
+  tar --sort=name --format=gnu --owner=0 --group=0 --mtime=@0 -C "$d/control" -czf "$d/control.tar.gz" ./control
+  (cd "$d" && ar rcD "package.$ext" debian-binary control.tar.gz data.tar.gz)
+  cp "$d/package.$ext" "dist/${name}_${version}_all.$ext"
 done
-(cd "$d" && ar rcD package.ipk debian-binary control.tar.gz data.tar.gz)
-for ext in ipk deb; do cp "$d/package.ipk" "dist/${name}_${version}_all.$ext"; done
 (cd dist && sha256sum "${name}_${version}_all."* > SHA256SUMS)
 python3 - "$version" "$name" <<'PY'
 import json,sys,hashlib
