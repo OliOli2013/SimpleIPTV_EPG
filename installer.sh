@@ -23,27 +23,38 @@ command -v python3 >/dev/null 2>&1 || { echo "Wymagany jest Python 3."; exit 1; 
 if command -v opkg >/dev/null 2>&1 || command -v dpkg >/dev/null 2>&1; then
     if command -v opkg >/dev/null 2>&1; then
         FORMAT=ipk
-        EXPECTED=87106a0cb1b835f29720f574a3f2bf41b24f3a35615d873003a6c782957a89e0
+        EXPECTED=76d7955a076afe08976c065e1598a6575f85246a57714d4cf7e2f019247fdcaa
     else
         FORMAT=deb
-        EXPECTED=a0e440e8308c04f537b7dc67992370185153e1e124f46a2a2be71cdcfb92e769
+        EXPECTED=2c05e8898ff18f2dbbd88249685c118496f5b485f904f6e38ed50c192699b69f
     fi
-    NAME="enigma2-plugin-extensions-simpleiptvepg_4.0.2-r1_all.$FORMAT"
+    NAME="enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.$FORMAT"
     FILE="$TEMP/$NAME"
-    URL="https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/$NAME"
-    if command -v curl >/dev/null 2>&1; then
-        curl -fLsS --connect-timeout 20 --max-time 180 -o "$FILE" "$URL"
-    elif command -v wget >/dev/null 2>&1; then
-        wget -T 45 -t 2 -O "$FILE" "$URL"
-    else
-        echo "Brak wget lub curl."; exit 1
-    fi
-    python3 - "$FILE" "$EXPECTED" <<'VERIFY'
+    # Send no receiver identifiers. The publisher verifies both mirrors using the same digest.
+    URL="https://aio-iptv-projekt.pages.dev/pliki/$NAME"
+    FALLBACK="https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/$NAME"
+    fetch_package() {
+        if command -v curl >/dev/null 2>&1; then
+            curl -A "Enigma2-SimpleIPTVEPG/4.0.3" -fLsS --connect-timeout 15 --max-time 120 -o "$FILE" "$1"
+        elif command -v wget >/dev/null 2>&1; then
+            wget -U "Enigma2-SimpleIPTVEPG/4.0.3" -T 45 -t 2 -O "$FILE" "$1"
+        else
+            echo "Brak wget lub curl."; return 1
+        fi
+    }
+    verify_package() {
+        python3 - "$FILE" "$EXPECTED" <<'VERIFY'
 import hashlib, sys
 with open(sys.argv[1], "rb") as package:
     if hashlib.sha256(package.read()).hexdigest() != sys.argv[2]:
-        sys.exit("Błędna suma SHA-256 pakietu. Instalacja przerwana.")
+        sys.exit("Błędna suma SHA-256 pakietu.")
 VERIFY
+    }
+    if ! fetch_package "$URL" || ! verify_package; then
+        echo "Ponawiam pobieranie z GitHub."
+        fetch_package "$FALLBACK"
+        verify_package
+    fi
     if [ "$FORMAT" = ipk ]; then
         if ! opkg install "$FILE"; then
             echo "Instalacja IPK nie powiodła się. Sprawdź komunikat OPKG powyżej. Jeśli brakuje pakietów, odśwież indeks przez opkg update i ponów instalację."
@@ -52,7 +63,7 @@ VERIFY
     else
         dpkg -i "$FILE"
     fi
-    echo "Simple IPTV EPG 4.0.2-r1. Uruchom ponownie GUI Enigma2."
+    echo "Simple IPTV EPG 4.0.3-r1. Uruchom ponownie GUI Enigma2."
     exit 0
 fi
 # Source-only images without either package manager.
