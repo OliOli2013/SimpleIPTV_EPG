@@ -30,7 +30,8 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(result[3][slot],'sat_collision')
 
     def test_release_order(self):
-        self.assertTrue(is_newer_version('4.0.1-r2', PLUGIN_VERSION))
+        self.assertTrue(is_newer_version('4.0.2-r2', PLUGIN_VERSION))
+        self.assertTrue(is_newer_version(PLUGIN_VERSION, '4.0.1-r1'))
         self.assertTrue(is_newer_version(PLUGIN_VERSION, '4.0.1 beta 3'))
         self.assertTrue(is_newer_version('4.0.1 stable', '4.0.1-rc2'))
         self.assertFalse(is_newer_version('4.0.1-r1', PLUGIN_VERSION))
