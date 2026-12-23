@@ -169,12 +169,21 @@ class BoundedXML(object):
         return result
 
 
-def programmes(path, ids, days, now=None, deadline=None):
+def programmes(path, ids, days, now=None, deadline=None, provider_ids=()):
     """Validate XML and collect only requested programmes; infer end from next show."""
     now = int(time.time()) if now is None else now
     cutoff = now + min(7, max(1, int(days))) * 86400
     parser = EPGParser(path)
     data, pending, unique = {}, {}, {}
+    # OpenPLi EPGImport lowercases channel IDs. Keep exact matches first
+    # and only fold unambiguous aliases from a local provider mapping.
+    aliases = {}
+    for value in ids:
+        folded = value.lower()
+        if folded in aliases or value not in provider_ids:
+            aliases[folded] = None
+        else:
+            aliases[folded] = value
     total = [0]
     def push(cid, item, stop):
         start, _stop, title, description = item
@@ -200,7 +209,9 @@ def programmes(path, ids, days, now=None, deadline=None):
                 continue
             if depth == 2:
                 if local_tag(node.tag) == 'programme':
-                    cid = to_text(node.get('channel'))
+                    cid = to_text(node.get('channel')).strip()
+                    if cid not in ids and provider_ids:
+                        cid = aliases.get(cid.lower())
                     if cid in ids:
                         start = parser.parse_timestamp(node.get('start'))
                         stop = parser.parse_timestamp(node.get('stop'))
@@ -288,9 +299,8 @@ def run(worker, cfg, callback):
         from .adaptive_epg import run as run_adaptive
         return run_adaptive(worker,cfg,callback,scan,read_catalog())
     services, sat = scan.get('iptv', []), scan.get('sat_services', [])
-    sat_keys = set(_identity(x.get('full_ref','')) for x in sat)
-    sat_keys.discard(None)
-    sat_keys.discard((0,0,0,0))
+    from .aio_import import sat_triplets
+    sat_keys = sat_triplets(sat)
     protected = set(x['full_ref'] for x in services if _identity(x['full_ref']) in sat_keys)
     active, guard = filter_unsafe_refs([x for x in services if x['full_ref'] not in protected])
     all_active = {x['full_ref']:x for x in active}
@@ -406,7 +416,7 @@ def run(worker, cfg, callback):
             gids = set(official)|set(fuzzy)
             for r in list(official.values())+list(fuzzy.values()):
                 matched.update(r)
-            events = programmes(path,gids,days,now=start)
+            events = programmes(path,gids,days,now=start,provider_ids=official)
             selected = {}
             ambiguous = set()
             for group in (official,fuzzy):

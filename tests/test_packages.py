@@ -61,11 +61,26 @@ class Packages(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             script = script.replace('/usr/lib/enigma2/python/Plugins/Extensions', work)
-            for name in ['curl','dpkg','opkg']:
+            plugin = folder / 'SimpleIPTV_EPG'
+            plugin.mkdir()
+            for name in ['plugin.py','worker.py','screens.py','epgimport_bridge.py','constants.py']:
+                (plugin/name).write_bytes((ROOT/'src'/name).read_bytes())
+            for name, body in {
+                'curl': 'while test "$1" != -o; do shift; done\ncp "$FIXTURE" "$2"\n',
+                'dpkg': 'echo "dpkg $1 $(basename "$2")" >> "$OUT"\n',
+                'opkg': """if [ "$1" = status ]; then
+    test "$2" = "$PACKAGE"
+    test -f "$OUT"
+    echo "Package: $PACKAGE"
+    echo "Status: $STATUS"
+    echo "Version: $MOCK_VERSION"
+    exit 0
+fi
+echo "opkg $1 $(basename "$2")" >> "$OUT"
+""",
+            }.items():
                 tool = folder / name
-                tool.write_text('#!/bin/sh\nset -eu\n' + (
-                    'while test "$1" != -o; do shift; done\ncp "$FIXTURE" "$2"\n' if name == 'curl'
-                    else 'echo "'+name+' $1 $(basename "$2")" >> "$OUT"\n'))
+                tool.write_text('#!/bin/sh\nset -eu\n' + body)
                 tool.chmod(0o755)
             for fmt, expected in [('ipk','opkg install'),('deb','dpkg -i')]:
                 if fmt == 'deb':
@@ -73,11 +88,53 @@ class Packages(unittest.TestCase):
                     script = script.replace('command -v opkg', 'command -v nonexistent_opkg')
                 name = manifest[fmt].split('/')[-1]
                 output = folder / (fmt+'.out')
-                env = dict(os.environ,PATH=work+':'+os.environ['PATH'],OUT=str(output),FIXTURE=str(ROOT/'dist'/name))
-                subprocess.run(['sh','-c',script],env=env,check=True,capture_output=True)
+                env = dict(os.environ,PATH=work+':'+os.environ['PATH'],OUT=str(output),FIXTURE=str(ROOT/'dist'/name),
+                           PACKAGE=manifest['package'],MOCK_VERSION=manifest['version'],STATUS='install user installed')
+                def launch(**overrides):
+                    return subprocess.run(['sh','-c',script],env=dict(env, **overrides),capture_output=True,timeout=10)
+                result = launch()
+                self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(output.read_text().strip(), expected+' '+name)
-                env['FIXTURE']=str(ROOT/'version')
-                failed=subprocess.run(['sh','-c',script],env=env,capture_output=True)
+                if fmt == 'ipk':
+                    # A second launch is a no-op on both forms of installed state.
+                    for state in ('install user installed', 'install ok installed'):
+                        self.assertEqual(launch(STATUS=state, FIXTURE='missing').returncode, 0)
+                    self.assertEqual(len(output.read_text().splitlines()), 1)
+                    for override in ({'STATUS':'install ok unpacked'}, {'MOCK_VERSION':'0.0.1'}):
+                        self.assertNotEqual(launch(**override).returncode, 0)
+                    (plugin/'constants.py').write_text('PLUGIN_VERSION = "old"')
+                    self.assertNotEqual(launch().returncode, 0)
+                count = len(output.read_text().splitlines())
+                failed = launch(FIXTURE=str(ROOT/'version'))
                 self.assertNotEqual(failed.returncode,0)
                 self.assertIn(b'SHA-256', failed.stderr)
-                self.assertEqual(len(output.read_text().splitlines()),1)
+                self.assertEqual(len(output.read_text().splitlines()), count)
+
+    def test_upgrade_refreshes_timestamp_bytecode(self):
+        import importlib.util
+        import os
+        import py_compile
+        import tempfile
+        manifest = json.loads((ROOT / 'update.json').read_text())
+        info = json.loads((ROOT / 'release-info.json').read_text())
+        self.assertEqual(info['tag'], (ROOT/'src'/'version').read_text().strip())
+        self.assertEqual((ROOT/'src'/'README.md').read_bytes(), (ROOT/'README.md').read_bytes())
+        sources = []
+        for name in ('enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.ipk', manifest['ipk'].split('/')[-1]):
+            data = subprocess.check_output(['ar','p',str(ROOT/'dist'/name),'data.tar.gz'])
+            with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+                item = archive.getmember('./' + BASE + 'constants.py')
+                sources.append((item.mtime, archive.extractfile(item).read()))
+        self.assertNotEqual(sources[0][0], sources[1][0])
+        self.assertEqual(sources[1][0], info['source_date_epoch'])
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work)/'constants.py'
+            for i,(stamp,content) in enumerate(sources):
+                path.write_bytes(content)
+                os.utime(path, (stamp, stamp))
+                if i == 0:
+                    py_compile.compile(str(path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
+            spec = importlib.util.spec_from_file_location('upgrade_sample', str(path))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self.assertEqual(mod.PLUGIN_VERSION, manifest['version'])

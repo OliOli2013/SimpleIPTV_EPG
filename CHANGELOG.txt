@@ -1,3 +1,6 @@
+Simple IPTV EPG 4.0.4-r1 Stable (23.12.2026)
+OpenPLi 10.0. Poprawiono obsługę importu EPG po zamknięciu okna oraz odczyt czasu i opisów z pamięci EPG. Wtyczka rozpoznaje domyślne pliki kanałów EPGImport i różne zapisy identyfikatorów. Ochrona przed kolizjami z SAT obejmuje też ręcznie wybrane źródła. Instalator sprawdza stan OPKG i wersję plików. Zmiana czasu plików w pakiecie zapobiega użyciu starego kodu po aktualizacji.
+
 Simple IPTV EPG 4.0.3-r1 Stable (14.12.2026)
 OpenPLi 10.0. Usunięto awarię przy otwieraniu wtyczki oraz okna logu. Przewijanie statusu i odczyt postępu trwającego importu zaczynają się po utworzeniu elementów ekranu. Zachowano poprawione zależności pakietu IPK z wersji 4.0.2.
 

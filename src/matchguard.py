@@ -111,13 +111,10 @@ def _xml_names(xml_path, keys):
 
 
 def _identity(ref):
-    parts = _text(ref).split(':', 10)
-    if len(parts) < 11:
-        return None
-    try:
-        return tuple(int(parts[index], 16) for index in (3, 4, 5, 6))
-    except (TypeError, ValueError):
-        return None
+    # OpenPLi's uniqueEPGKey is SID, TSID, ONID. A namespace cannot
+    # disambiguate services or make a zero service identity usable.
+    from .aio_import import triplet
+    return triplet(_text(ref))
 
 
 def filter_unsafe_refs(services):

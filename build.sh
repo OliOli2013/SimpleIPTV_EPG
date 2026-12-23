@@ -11,8 +11,12 @@ cp src/*.py src/*.md src/*.png src/*.gz src/*.json src/*.txt src/version src/LIC
 chmod 644 "$d/data/$base/"*
 # OPKG resolves OpenEmbedded's split Python packages. DPKG uses python3.
 export LC_ALL=C
+# A constant mtime of zero can validate stale timestamp-based .pyc files
+# on OpenPLi when a source changes but has exactly the same byte length.
+epoch=$(python3 -c 'import json; print(int(json.load(open("release-info.json"))["source_date_epoch"]))')
+test "$epoch" -gt 0
 printf '2.0\n' > "$d/debian-binary"
-tar --sort=name --format=gnu --owner=0 --group=0 --mtime=@0 -C "$d/data" -czf "$d/data.tar.gz" ./usr
+tar --sort=name --format=gnu --owner=0 --group=0 --mtime="@$epoch" -C "$d/data" -czf "$d/data.tar.gz" ./usr
 for ext in ipk deb; do
   if [ "$ext" = ipk ]; then
     depends="enigma2, python3-core, python3-compression, python3-difflib, python3-json, python3-netclient, python3-xml"

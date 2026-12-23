@@ -76,6 +76,32 @@ class OpenPLiStartup(unittest.TestCase):
                 dialog._poll_worker()
                 dialog._live_timer.stop.assert_called_once()
 
+    def test_callback_after_openpli_destroys_screen(self):
+        # Screen.doClose() runs all close callbacks, removes widgets,
+        # then clears __dict__. A background import may finish later.
+        from unittest.mock import patch
+        import sys
+        env = dialogs(True)
+        env['MessageBox'] = Mock()
+        env['cfg'].notify_done.value = True
+        dialog = env['SimpleIPTVEPGMain'](None)
+        dialog.layout()
+        for callback in dialog.onClose:
+            callback()
+        dialog.clear()
+        dialog.__dict__.clear()
+        dialog._append('late result')
+        dialog._poll_worker()
+        for method in ('_done_picons','_done_probe','_done_mapping','_done_version','_done_update'):
+            getattr(dialog, method)(True, {}, False)
+        notify = Mock()
+        with patch.dict(sys.modules, {'Tools':Mock(), 'Tools.Notifications':notify}):
+            dialog._done_import(True, {}, False)
+            notify.AddNotification.assert_called_once()
+            env['cfg'].notify_done.value = False
+            dialog._done_import(False, {}, False)
+            notify.AddNotification.assert_called_once()
+
     def test_log_window(self):
         dialog = dialogs()['LogScreen'](None)
         self.assertIsNone(dialog['content'].long_text)

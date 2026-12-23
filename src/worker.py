@@ -95,8 +95,8 @@ class EPGWorker(object):
             url = to_text(cfg.custom_url.value).strip()
             if url.startswith("http://") or url.startswith("https://"):
                 # Custom XMLTV can also use BMX channel mapping if the URL matches.
-                matches = [item for item in discover_bmx_sources() if item['url'] == url]
-                return [(source_id, url, matches[0]['channels'] if matches else None)]
+                maps = {item['channels'] for item in discover_bmx_sources(selected_url=url)}
+                return [(source_id, url, next(iter(maps)) if len(maps) == 1 else None)]
             return []
         source = SOURCE_MAP.get(source_id) or SOURCE_MAP.get("AUTO_PL")
         return [(source_id, url, None) for url in (source.get("urls") or [])]
@@ -277,23 +277,9 @@ class EPGWorker(object):
                     raise RuntimeError("Nie udało się pobrać XMLTV")
                 sensitivity = cfg.mapping_sensitivity.value or "balanced"
                 mapper = AutoMapper(callback, sensitivity=sensitivity, overrides=load_overrides())
-                sat_keys = set()
-                for item in scan.get('sat_services', []):
-                    fields = to_text(item.get('full_ref', '')).split(':', 10)
-                    try:
-                        if len(fields) == 11:
-                            sat_keys.add(tuple(int(fields[i], 16) for i in (3, 4, 5, 6)))
-                    except ValueError:
-                        pass
-                protected_iptv = []
-                for item in iptv:
-                    fields = to_text(item.get('full_ref', '')).split(':', 10)
-                    try:
-                        identity = tuple(int(fields[i], 16) for i in (3, 4, 5, 6)) if len(fields) == 11 else None
-                    except ValueError:
-                        identity = None
-                    if not identity or identity not in sat_keys:
-                        protected_iptv.append(item)
+                from .aio_import import sat_triplets, triplet
+                sat_keys = sat_triplets(scan.get('sat_services', []))
+                protected_iptv = [item for item in iptv if triplet(item['full_ref']) not in sat_keys]
                 protected_iptv, _refstats = filter_unsafe_refs(protected_iptv)
                 fallback_map, stats = mapper.generate_mapping(protected_iptv, xml_path)
                 fallback_map, _quality = guard_mapping(fallback_map, protected_iptv, xml_path, load_overrides())

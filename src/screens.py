@@ -140,6 +140,9 @@ def _main_skin():
 
 class SimpleIPTVEPGMain(Screen, ConfigListScreen):
     skin = _main_skin()
+    # OpenPLi Screen.doClose() clears the instance dictionary and all widgets
+    # after onClose. Already queued reactor callbacks still hold this object.
+    closed = True
 
     def __init__(self, session, advanced=False):
         self.advanced = bool(advanced)
@@ -178,6 +181,7 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
         self.onClose.append(self._on_close)
         self._seen_worker_seq = -1
         self._live_timer = eTimer()
+        self._live_timer_connection = None
         try:
             self._live_timer.callback.append(self._poll_worker)
         except AttributeError:
@@ -240,6 +244,11 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             self._live_timer.stop()
         except Exception:
             pass
+        try:
+            self._live_timer.callback.remove(self._poll_worker)
+        except (AttributeError, ValueError):
+            pass
+        self._live_timer_connection = None
 
     def _rebuild_config(self):
         # Ordinary users see three safe settings; no option is removed.
@@ -284,14 +293,15 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             self["status"].setText(summary)
 
     def _append(self, message):
+        if self.closed:
+            return
         text = to_text(message or "").strip()
         if not text:
             return
         self.log_lines.append(T_log(text))
         self.log_lines = self.log_lines[-80:]
-        if not self.closed:
-            self["status"].setText("\n".join(self.log_lines))
-            self["status"].lastPage()
+        self["status"].setText("\n".join(self.log_lines))
+        self["status"].lastPage()
 
     def _worker_log(self, message):
         reactor.callFromThread(self._append, message)
@@ -384,11 +394,17 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             self.session.open(MessageBox, T("Import rozpoczęty. Możesz zamknąć wtyczkę i oglądać TV.\nImport EPG będzie kontynuowany w tle.\nNie restartuj GUI Enigma2 do zakończenia."), MessageBox.TYPE_INFO, timeout=8)
 
     def _done_import(self, ok, result, silent):
-        self._refresh_summary()
         if self.closed:
-            if cfg.notify_done.value and ACTIVE_SESSION is not None:
-                ACTIVE_SESSION.open(MessageBox, T("Import EPG zakończony poprawnie.") if ok else T("Import EPG zakończył się błędem: %s") % result.get("error", T("nieznany błąd")), MessageBox.TYPE_INFO, timeout=8)
+            if cfg.notify_done.value:
+                message = (T("Import EPG zakończony poprawnie.") if ok else
+                           T("Import EPG zakończył się błędem: %s") % result.get("error", T("nieznany błąd")))
+                try:
+                    from Tools.Notifications import AddNotification
+                    AddNotification(MessageBox, message, MessageBox.TYPE_INFO, timeout=8)
+                except (ImportError, AttributeError, RuntimeError):
+                    log_message(message)
             return
+        self._refresh_summary()
         if (result.get("aio_team") or result.get("adaptive")) and ok:
             d = result.get("epg_delta", {})
             heading=T("Listy AIO Team") if result.get("aio_team") else T("Wszystkie bukiety IPTV")

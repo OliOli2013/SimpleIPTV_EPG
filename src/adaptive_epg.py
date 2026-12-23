@@ -90,7 +90,11 @@ def pull(source,url,profiles,legacy,download,programmes,tmp,limit,days,now,deadl
         else:
             match=resolver.match_source(source,resolver.headers(path,deadline if deadline is not None else CLOCK()+12),profiles,legacy)
         if not match: return 'checked',{},set(),size
-        current=programmes(path,{m[0] for m in match.values()},days,now=now,**({} if deadline is None else {'deadline':deadline}))
+        ids = {m[0] for m in match.values()}
+        options = {} if deadline is None else {'deadline':deadline}
+        if native_ids is not None:
+            options['provider_ids'] = ids
+        current=programmes(path,ids,days,now=now,**options)
         found={}
         for ident,(cid,quality,labels) in match.items():
             rows=select_rows(current.get(cid,()),labels,now)

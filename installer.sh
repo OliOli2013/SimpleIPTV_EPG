@@ -3,6 +3,8 @@
 set -eu
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/SimpleIPTV_EPG"
 REPO_ARCHIVE="https://github.com/OliOli2013/SimpleIPTV_EPG/archive/refs/heads/main.zip"
+PACKAGE=enigma2-plugin-extensions-simpleiptvepg
+VERSION=4.0.4-r1
 umask 022
 TEMP=$(mktemp -d /tmp/simpleiptvepg.XXXXXX)
 WORK=''
@@ -19,25 +21,56 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 [ -d /usr/lib/enigma2/python/Plugins/Extensions ] || { echo "Enigma2 not found"; exit 1; }
 command -v python3 >/dev/null 2>&1 || { echo "Wymagany jest Python 3."; exit 1; }
+# Check the database AND files. OPKG may return success without installing an update.
+opkg_current() {
+    opkg status "$PACKAGE" > "$TEMP/status" 2>/dev/null || return 1
+    python3 - "$TEMP/status" "$PACKAGE" "$VERSION" "$PLUGIN_DIR" <<'STATUS'
+import os, sys
+status, package, version, base = sys.argv[1:]
+with open(status, encoding="utf-8", errors="replace") as stream:
+    records = stream.read().split("\n\n")
+for record in records:
+    fields = dict(line.split(": ", 1) for line in record.splitlines() if ": " in line and not line.startswith(" "))
+    state = fields.get("Status", "").split()
+    if (fields.get("Package") == package and fields.get("Version") == version
+            and state in (["install", "user", "installed"], ["install", "ok", "installed"])):
+        break
+else:
+    sys.exit(1)
+try:
+    for name in ("plugin.py", "screens.py", "worker.py", "epgimport_bridge.py"):
+        if not os.path.getsize(os.path.join(base, name)):
+            sys.exit(1)
+    with open(os.path.join(base, "constants.py"), encoding="utf-8") as stream:
+        if ('PLUGIN_VERSION = "' + version + '"') not in stream.read().splitlines():
+            sys.exit(1)
+except OSError:
+    sys.exit(1)
+STATUS
+}
 # AIO Panel and the built-in updater use the same verified release as manual installs.
 if command -v opkg >/dev/null 2>&1 || command -v dpkg >/dev/null 2>&1; then
     if command -v opkg >/dev/null 2>&1; then
+        if opkg_current; then
+            echo "Simple IPTV EPG $VERSION jest już zainstalowana. Uruchom ponownie GUI Enigma2."
+            exit 0
+        fi
         FORMAT=ipk
-        EXPECTED=76d7955a076afe08976c065e1598a6575f85246a57714d4cf7e2f019247fdcaa
+        EXPECTED=a5f135fa66c99782c52b7f7a3ffad704d4a852828c511d3d1ce5db4f5f2956b0
     else
         FORMAT=deb
-        EXPECTED=2c05e8898ff18f2dbbd88249685c118496f5b485f904f6e38ed50c192699b69f
+        EXPECTED=27fa27e625e12de70b43bd627944ce4369a0afd5ec60322e26c870230b16fd31
     fi
-    NAME="enigma2-plugin-extensions-simpleiptvepg_4.0.3-r1_all.$FORMAT"
+    NAME="${PACKAGE}_${VERSION}_all.$FORMAT"
     FILE="$TEMP/$NAME"
     # Send no receiver identifiers. The publisher verifies both mirrors using the same digest.
     URL="https://aio-iptv-projekt.pages.dev/pliki/$NAME"
     FALLBACK="https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/$NAME"
     fetch_package() {
         if command -v curl >/dev/null 2>&1; then
-            curl -A "Enigma2-SimpleIPTVEPG/4.0.3" -fLsS --connect-timeout 15 --max-time 120 -o "$FILE" "$1"
+            curl -A "Enigma2-SimpleIPTVEPG/4.0.4" -fLsS --connect-timeout 15 --max-time 120 -o "$FILE" "$1"
         elif command -v wget >/dev/null 2>&1; then
-            wget -U "Enigma2-SimpleIPTVEPG/4.0.3" -T 45 -t 2 -O "$FILE" "$1"
+            wget -U "Enigma2-SimpleIPTVEPG/4.0.4" -T 45 -t 2 -O "$FILE" "$1"
         else
             echo "Brak wget lub curl."; return 1
         fi
@@ -60,10 +93,14 @@ VERIFY
             echo "Instalacja IPK nie powiodła się. Sprawdź komunikat OPKG powyżej. Jeśli brakuje pakietów, odśwież indeks przez opkg update i ponów instalację."
             exit 1
         fi
+        if ! opkg_current; then
+            echo "OPKG nie potwierdził wersji $VERSION w bazie i w plikach. Sprawdź opkg status $PACKAGE." >&2
+            exit 1
+        fi
     else
         dpkg -i "$FILE"
     fi
-    echo "Simple IPTV EPG 4.0.3-r1. Uruchom ponownie GUI Enigma2."
+    echo "Simple IPTV EPG 4.0.4-r1. Uruchom ponownie GUI Enigma2."
     exit 0
 fi
 # Source-only images without either package manager.

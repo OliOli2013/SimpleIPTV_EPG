@@ -151,11 +151,14 @@ def extract_xmltv_id_hints(ref):
 
 
 def is_iptv_ref(ref):
-    lower = to_text(ref).lower()
-    return (
-        "4097:" in lower or "5001:" in lower or "5002:" in lower or "8193:" in lower
-        or "http" in lower or "%3a" in lower or "rtmp" in lower or "rtsp" in lower
-    )
+    # A satellite SID, TSID or ONID can itself equal a player number.
+    fields = to_text(ref).strip().lower().split(":", 10)
+    if len(fields) != 11 or fields[1] == "64":
+        return False
+    if fields[0] in ("4097", "5001", "5002", "8193"):
+        return True
+    path = unquote(fields[10])
+    return "://" in path or path.startswith(("http%3a", "https%3a"))
 
 
 def is_live_iptv(ref, name):
@@ -236,6 +239,7 @@ def _scan_from_files(base="/etc/enigma2"):
                 if current_ref:
                     name = current_name or _name_from_service_ref(current_ref)
                     if current_ref not in seen and name and "###" not in name and "---" not in name:
+                        seen.add(current_ref)
                         if is_iptv_ref(current_ref):
                             if is_live_iptv(current_ref, name):
                                 iptv.append(dict(build_service_entry(current_ref, name), bouquet=filename))
@@ -638,13 +642,18 @@ def _get_sat_epg_events_main(sat_ref, start_ts, end_ts):
     except Exception as error:
         log_message("SAT startTimeQuery error: %s" % error)
         try:
-            events = cache.lookupEvent(["IBDCT", (to_text(sat_ref), 0, int(start_ts), int(end_ts))]) or []
+            # OpenPLi takes a relative number of minutes, not an end timestamp.
+            minutes = max(1, (int(end_ts) - int(start_ts) + 59) // 60)
+            events = cache.lookupEvent(["BDTSE", (to_text(sat_ref), 0, int(start_ts), minutes)]) or []
             for item in events:
-                start = int(item[1]) if len(item) > 1 else 0
-                duration = int(item[2]) if len(item) > 2 else 0
-                title = to_text(item[4] if len(item) > 4 else "")
-                desc = to_text(item[5] if len(item) > 5 else "")
-                if start > 0 and duration > 0 and start <= int(end_ts):
+                if len(item) < 3 or item[0] is None or item[1] is None:
+                    continue
+                start, duration, title = int(item[0]), int(item[1]), to_text(item[2])
+                desc = to_text(item[3]) if len(item) > 3 else ""
+                extended = to_text(item[4]) if len(item) > 4 else ""
+                if extended and extended not in desc:
+                    desc = (desc + " " + extended).strip()
+                if start > 0 and duration > 0 and start < int(end_ts) and start + duration > int(start_ts):
                     _append_unique_event(out, (start, duration, title[:240], desc[:2048], 0), seen)
         except Exception as second:
             log_message("SAT lookupEvent error: %s" % second)
@@ -1022,27 +1031,8 @@ def is_newer_version(remote, local):
 
 def safe_update_plugin(log_cb=None):
     """Explicit updater. TLS verification is never disabled."""
-    commands = []
-    local_candidates = [
-        "/tmp/simpleiptvepg_latest.ipk", "/tmp/simpleiptvepg_update.ipk",
-        "/tmp/%s.ipk" % PACKAGE_NAME, "/media/hdd/simpleiptvepg_latest.ipk",
-    ]
-    opkg = command_exists("opkg")
-    if opkg:
-        for candidate in local_candidates:
-            if os.path.exists(candidate):
-                commands.append([opkg, "install", "--force-reinstall", "--force-overwrite", candidate])
-        # Do not fetch unspecified package versions from third-party feeds:
-        # an older feed could silently replace this new AIO build.
-    for command in commands:
-        code, output = run_command(command, timeout=600)
-        if log_cb:
-            log_cb("$ %s" % " ".join(command))
-            if output:
-                log_cb(output[-800:])
-        if code == 0:
-            return True, output or "OK"
-
+    # Auto-update always uses the same SHA-256 checked package as the
+    # published installer. Manual IPKs remain installable via the receiver.
     from .constants import PLUGIN_VERSION
     remote_version = read_remote_version()
     if not remote_version or not is_newer_version(remote_version, PLUGIN_VERSION):

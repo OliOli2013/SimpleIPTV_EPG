@@ -43,8 +43,8 @@ def _inside(base, relative):
     return None
 
 
-def discover_bmx_sources(base=EPG_DIR):
-    """Return XMLTV URLs and their original *.channels.xml mappings."""
+def discover_bmx_sources(base=EPG_DIR, selected_url=None):
+    """Return local channel maps. Other EPGImport feeds require an exact user URL."""
     found, keys = [], set()
     try:
         files = sorted(os.listdir(base))
@@ -52,16 +52,20 @@ def discover_bmx_sources(base=EPG_DIR):
         return []
     for fname in files:
         low = fname.lower()
-        if not low.startswith('bouquetmakerxtream') or not low.endswith('.sources.xml'):
+        if not low.endswith('.sources.xml') or (not selected_url and not low.startswith('bouquetmakerxtream')):
             continue
         try:
-            root = ET.parse(os.path.join(base, fname)).getroot()
+            path = _inside(base, fname)
+            if not path or os.path.getsize(path) > 2 * 1024 * 1024:
+                continue
+            root = ET.parse(path).getroot()
             for source in root.iter():
                 if _tag(source.tag) != 'source' or source.get('type', 'gen_xmltv') not in ('gen_xmltv', 'xmltv'):
                     continue
-                rel = source.get('channels') or ''
+                # Same implicit name as OpenPLi EPGImport.getChannels().
+                rel = (source.get('channels') or '').strip() or fname.split('.', 1)[0] + '.channels.xml'
                 channels = _inside(base, rel)
-                if not channels:
+                if not channels or os.path.getsize(channels) > 8 * 1024 * 1024:
                     continue
                 desc = ''
                 urls = []
@@ -71,7 +75,7 @@ def discover_bmx_sources(base=EPG_DIR):
                         desc = to_text(child.text).strip()
                     if key == 'url':
                         url = to_text(child.text).strip()
-                        if url.startswith(('http://', 'https://')):
+                        if url.startswith(('http://', 'https://')) and (not selected_url or url == selected_url):
                             urls.append(url)
                 for url in urls:
                     if (url, channels) in keys:
@@ -103,12 +107,17 @@ def _variants(ref):
     pieces = clean.split(':', 10)
     if len(pieces) < 11:
         return clean, '', ''
+    # Hex IDs in a .channels.xml file may be zero-padded or lowercase.
+    try:
+        pieces[2:10] = ['%X' % int(value, 16) for value in pieces[2:10]]
+    except ValueError:
+        return clean, '', ''
     # Same stream, different playback engine (4097 vs 5001 vs 1).
     engine_neutral = ':'.join(pieces[1:])
     # EPGImport mappings sometimes omit the stream URL. DVB identity only
     # allowed when genuinely unique in a bouquet, never for all-zero IDs.
     dvb = ':'.join(pieces[2:10])
-    if not any(part.strip('0') for part in pieces[3:7]):
+    if not any(part.strip('0') for part in pieces[3:6]):
         dvb = ''
     return clean, engine_neutral, dvb
 
