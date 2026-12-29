@@ -23,7 +23,7 @@ from .constants import (
     AIO_BG, AIO_CYAN, AIO_DIVIDER, AIO_MUTED, AIO_PANEL, AIO_SUBTLE,
     AIO_TEXT, AIO_YELLOW, LOG_FILE, MAPPING_FILE, OVERRIDES_FILE,
     PLUGIN_AUTHOR, PLUGIN_BUILD, PLUGIN_EMAIL, PLUGIN_TITLE, PLUGIN_VERSION, PROJECT_NAME,
-    PROJECT_URL, REPORT_FILE, STATE_FILE,
+    PROJECT_URL, PICON_REPORT_FILE, REPORT_FILE, STATE_FILE,
 )
 from .epgimport_bridge import discover_bmx_sources
 from .logger import clear_log, log_message
@@ -176,7 +176,7 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
                 "showEventInfo": self.key_project,
                 "left": self.key_left,
                 "right": self.key_right,
-                "ok": self.key_save,
+                "ok": self.key_ok,
             }, -2)
         self.onClose.append(self._on_close)
         self._seen_worker_seq = -1
@@ -256,6 +256,8 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
                    getConfigListEntry(tr("interval"), cfg.auto_interval),
                    getConfigListEntry(tr("picons_enabled"), cfg.picons_enabled),
                    getConfigListEntry(tr("ui_language"), cfg.ui_language)]
+        if cfg.source_select.value == "AIO_XMLTV":
+            entries.insert(1, getConfigListEntry(tr("aio_url"), cfg.aio_url))
         if self.advanced:
             if cfg.source_select.value == "CUSTOM":
                 entries.append(getConfigListEntry(tr("custom"), cfg.custom_url))
@@ -353,6 +355,20 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
                 self._append(T("Błąd zapisu ustawień: %s") % error)
         if old != (cfg.source_select.value, cfg.ui_language.value):
             self._rebuild_config()
+
+    def key_ok(self):
+        item = self['config'].getCurrent()
+        if item and (item[1] is cfg.aio_url or item[1] is cfg.custom_url):
+            from Screens.VirtualKeyBoard import VirtualKeyBoard
+            field = item[1]
+            def edited(value):
+                if not self.closed and value is not None:
+                    field.value = value.strip()
+                    self._rebuild_config()
+                    self.key_save()
+            self.session.openWithCallback(edited, VirtualKeyBoard, title=item[0], text=field.value)
+        else:
+            self.key_save()
 
     def key_save(self):
         error = save_config()
@@ -474,6 +490,7 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             (T("Wymuś pełny import + nowe mapowanie"), "force_import"),
             (T("Zbuduj mapowanie bez importu"), "mapping"),
             (T("Uzupełnij prawdziwe picony IPTV (bez atrap)"), "picons"),
+            (T("Raport braków EPG i piconów"), "missing"),
             (T("Napraw błędne referencje IPTV (kopie bezpieczeństwa)"), "repair_refs"),
             (T("Dlaczego kanał nie ma EPG?"), "epg_why"),
             (T("Diagnostyka"), "diag"),
@@ -509,6 +526,8 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
             if not self._busy():
                 self.log_lines = []
                 GLOBAL_WORKER.start_mapping(self._worker_log, self._done_mapping)
+        elif action == "missing":
+            self._missing_report()
         elif action == "epg_why":
             report = load_json(REPORT_FILE, {})
             rows = report.get("channels") or []
@@ -540,11 +559,45 @@ class SimpleIPTVEPGMain(Screen, ConfigListScreen):
         elif action == "project":
             self.key_project()
 
+    def _missing_report(self):
+        epg, logos = load_json(REPORT_FILE, {}), load_json(PICON_REPORT_FILE, {})
+        statuses = {'sat_collision', 'invalid_or_collision', 'not_visible', 'no_current_programmes',
+                    'source_unavailable', 'query_failed', 'no_confirmed_match', 'no_identified_source',
+                    'edition_conflict', 'iptv_collision', 'cache_unknown'}
+        names = {
+            'conflict': T('Sprzeczne identyfikatory lub regiony.'),
+            'collision': T('Wspólna nazwa pliku z innym kanałem.'),
+            'offline': T('Wyszukiwanie internetowe wyłączone.'),
+            'directory': T('Nie można zapisać piconu. Sprawdź wolne miejsce.'),
+            'catalog': T('Katalog chwilowo niedostępny.'),
+            'download': T('Brak poprawnego obrazu pod dostępnymi adresami.'),
+            'limit': T('Limit operacji. Uruchom uzupełnianie ponownie.'),
+            'no_match': T('Brak jednoznacznego dopasowania w katalogu.'),
+            'no_logo': T('Brak logo stacji.'),
+        }
+        rows = [('EPG • ' + row['name'], row['status']) for row in epg.get('channels', [])
+                if row.get('status') in statuses and row.get('name')]
+        rows.extend(('Picon • ' + row['name'], names.get(row['status'], row['status']))
+                    for row in logos.get('missing', []) if row.get('name'))
+        if rows:
+            self.session.openWithCallback(self._show_epg_reason, ChoiceBox,
+                title=T('Braki z ostatnich operacji • OK wyświetla powód'), list=rows)
+        else:
+            message = T('W ostatnich raportach nie ma braków.') if epg or logos else T('Najpierw uruchom import EPG lub uzupełnianie piconów.')
+            self.session.open(MessageBox, message, MessageBox.TYPE_INFO, timeout=7)
+
     def _show_epg_reason(self, selected):
         if not selected:
             return
         name, reason = selected
+        if name.startswith('Picon • '):
+            self.session.open(MessageBox, name + "\n\n" + reason, MessageBox.TYPE_INFO)
+            return
         messages = {
+            "no_identified_source": "Brak źródła dla tej stacji.",
+            "edition_conflict": "Sprzeczne identyfikatory lub regiony.",
+            "iptv_collision": "Wspólna referencja różnych kanałów IPTV.",
+            "cache_unknown": "Nie udało się odczytać istniejącej ramówki. Niczego nie nadpisano.",
             "already_present": "EPG było przed importem. Zachowano je.",
             "sat_collision": "Referencja wspólna z SAT. Nie nadpisano EPG.",
             "invalid_or_collision": "Referencja IPTV nieprawidłowa lub koliduje z innym kanałem.",

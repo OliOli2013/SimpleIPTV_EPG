@@ -1,6 +1,6 @@
 {
-  "tag": "4.0.4",
-  "title": "Simple IPTV EPG 4.0.4-r1 Stable",
-  "notes": "OpenPLi 10.0. Poprawiono obsługę importu EPG po zamknięciu okna oraz odczyt czasu i opisów z pamięci EPG. Wtyczka rozpoznaje domyślne pliki kanałów EPGImport i różne zapisy identyfikatorów. Ochrona przed kolizjami z SAT obejmuje też ręcznie wybrane źródła. Instalator sprawdza stan OPKG i wersję plików. Zmiana czasu plików w pakiecie zapobiega użyciu starego kodu po aktualizacji. Po instalacji uruchom ponownie GUI Enigma2.",
-  "source_date_epoch": 1797984000
+  "tag": "4.1.0",
+  "title": "Simple IPTV EPG 4.1.0-r1 Stable",
+  "notes": "Wspólny katalog stacji AIO, rozróżnianie regionów i wariantów emisji, dodatkowe adresy piconów i raport braków. Dodano możliwość importu własnego pliku AIO XMLTV z serwera HTTP(S). Zachowano ochronę kanałów SAT i istniejących piconów. Po instalacji uruchom ponownie GUI Enigma2.",
+  "source_date_epoch": 1798502400
 }

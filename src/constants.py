@@ -2,7 +2,7 @@
 from __future__ import absolute_import, print_function
 
 PLUGIN_TITLE = "Simple IPTV EPG"
-PLUGIN_VERSION = "4.0.4-r1"
+PLUGIN_VERSION = "4.1.0-r1"
 PLUGIN_BUILD = "stable"
 PLUGIN_AUTHOR = "Paweł Pawełek"
 PLUGIN_EMAIL = "aio-iptv@wp.pl"
@@ -19,6 +19,7 @@ LOG_FILE = "/tmp/simpleiptvepg.log"
 STATE_FILE = "/etc/enigma2/simpleiptvepg_state.json"
 MAPPING_FILE = "/etc/enigma2/simpleiptvepg_mapping.json"
 OVERRIDES_FILE = "/etc/enigma2/simpleiptvepg_overrides.json"
+PICON_REPORT_FILE = "/etc/enigma2/simpleiptvepg_picons.json"
 REPORT_FILE = "/etc/enigma2/simpleiptvepg_report.json"
 
 AIO_BG = "#0B0F14"

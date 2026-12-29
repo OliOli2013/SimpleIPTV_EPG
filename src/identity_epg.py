@@ -27,7 +27,7 @@ for platform in ('PlutoTV','SamsungTVPlus','Plex'):
 
 AIO_POLISH = {'userbouquet.aio_iptv_polska.tv', 'userbouquet.aio_iptv_informacyjne.tv',
               'userbouquet.aio_iptv_sport.tv', 'userbouquet.azman_tvp.tv'}
-GROUP = re.compile(r'^userbouquet\.(?:aio_iptv_|aio_nowosci_iptv|azman_(?:muzyczne|rakuten_tv|tvp)|iptv_.*_aio_team\.tv)')
+GROUP = re.compile(r'^userbouquet\.(?:aio_iptv_|aio_world_|aio_nowosci_iptv|azman_(?:muzyczne|rakuten_tv|tvp)|iptv_.*_aio_team\.tv)')
 BRACKET = re.compile(r'\[\s*([^\[\]]+)\s*\]')
 POL_PREFIX=re.compile(r'^\s*(?:PL|POLSKA)\s*[:|┃]\s*',re.I)
 KNOWN_POLISH={key(n) for n in ('TVP 1','TVP 2','TVP Info','TVP Polonia','TVP Sport','TVP Kultura',
@@ -184,6 +184,10 @@ def profile(svc, index, external_names=None):
         country=c or (market if official else '')
     if label in NO_MATCH or len(label)<3:
         label=''
+    # A regional sidecar and the public stream index must never disagree.
+    from .aio_identity import station_id
+    if station_id(ids) is None:
+        conflict = True
     return (platform,pid,country,label,tuple(sorted(ids)),conflict)
 
 def source_jobs(profiles, legacy):

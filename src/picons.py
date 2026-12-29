@@ -1,110 +1,26 @@
 # -*- coding: utf-8 -*-
 """IPTV-only picon completer. Never edits SAT references or existing logos.
 
-Python 2.7 / Python 3 compatible, stdlib-first. PNG input can be copied
-without external dependencies; JPEG/WebP/SVG conversion is optional.
+PNG works without extra packages; Pillow is optional for JPEG and WebP.
 """
-from __future__ import absolute_import, print_function
-
+from collections import OrderedDict
 import io
-import json
 import os
 import re
-import shutil
-import socket
+import struct
 import tempfile
-import time
 import xml.etree.ElementTree as ET
 
-try:
-    from urllib2 import HTTPRedirectHandler, Request, build_opener
-    from urlparse import urlparse
-except ImportError:
-    from urllib.request import HTTPRedirectHandler, Request, build_opener
-    from urllib.parse import urlparse
-
-from .compat import command_exists, ensure_dir, run_command, to_text
+from . import aio_channels
+from .aio_identity import catalogue_title, logo_profiles
+from .compat import ensure_dir, to_text
 from .epgcore import compact_name, local_tag, POLISH_MAP
 from .picon_cleanup import cleanup_generated, is_generated_picon
 
-CATALOG_CHANNELS = 'https://iptv-org.github.io/api/channels.json'
-CATALOG_LOGOS = 'https://iptv-org.github.io/api/logos.json'
 PNG_HEADER = b'\x89PNG\r\n\x1a\n'
 MAX_ICON = 2 * 1024 * 1024
-MAX_CATALOG = 14 * 1024 * 1024
 MAX_LOGOS = 450
 MAX_DOWNLOADS = 120                  # Protect flash; not a service cap for EPG.
-
-
-def _private_address(addr):
-    """Reject loopback, private, link-local, multicast, reserved IPv4/v6."""
-    try:
-        import ipaddress
-        ip = ipaddress.ip_address(to_text(addr).split('%', 1)[0])
-        return not ip.is_global
-    except ImportError:
-        pass
-    except ValueError:
-        return True
-    if ':' in addr:  # IPv6 on Python2: require external resolver support.
-        value = addr.lower()
-        return value.startswith(('::1', 'fc', 'fd', 'fe8', 'fe9', 'fea', 'feb', 'ff', '::ffff:'))
-    try:
-        numbers = [int(x) for x in addr.split('.')]
-        if len(numbers) != 4 or any(x < 0 or x > 255 for x in numbers):
-            return True
-        a, b = numbers[:2]
-        return (a in (0, 10, 127) or a >= 224 or (a == 169 and b == 254)
-                or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168)
-                or (a == 100 and 64 <= b <= 127) or (a == 198 and b in (18, 19))
-                or (a == 192 and b in (0, 2)) or (a == 198 and b == 51)
-                or (a == 203 and b == 0) or (a == 192 and b == 88))
-    except Exception:
-        return True
-
-
-def public_url(url):
-    """No file/private-network URLs. Block DNS-resolved local addresses too."""
-    try:
-        value = to_text(url).strip()
-        if len(value) > 2048:
-            return False
-        parsed = urlparse(value)
-        if parsed.scheme.lower() not in ('https', 'http') or not parsed.hostname:
-            return False
-        if parsed.username or parsed.password:
-            return False
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == 'https' else 80), 0, socket.SOCK_STREAM)
-        return bool(infos) and all(not _private_address(item[4][0]) for item in infos)
-    except Exception:
-        return False
-
-
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def _fetch(url, maximum, timeout=15):
-    if not public_url(url):
-        return None
-    response = None
-    try:
-        opener = build_opener(_NoRedirect())
-        response = opener.open(Request(url, headers={'User-Agent': 'SimpleIPTVEPG/3.2', 'Accept': 'image/png,image/*;q=0.8,application/json;q=0.5'}), timeout=timeout)
-        length = response.info().get('Content-Length')
-        if length and int(length) > maximum:
-            return None
-        data = response.read(maximum + 1)
-        return data if data and len(data) <= maximum else None
-    except Exception:
-        return None
-    finally:
-        if response:
-            try:
-                response.close()
-            except Exception:
-                pass
 
 
 def _picon_dir():
@@ -145,44 +61,29 @@ def _srp(ref):
 
 
 def _normalized_image_bytes(blob):
-    if blob and blob.startswith(PNG_HEADER):
-        return blob
-    if not blob:
+    # Reject error pages, truncated PNGs and oversized remote images before
+    # decoding them. Never pass downloaded content to a shell or a renderer.
+    if not blob or len(blob) > MAX_ICON:
+        return None
+    if blob.startswith(PNG_HEADER):
+        if (len(blob) < 57 or blob[12:16] != b'IHDR' or blob[-8:-4] != b'IEND'
+                or b'IDAT' not in blob):
+            return None
+        width, height = struct.unpack('!II', blob[16:24])
+        if 0 < width <= 4096 and 0 < height <= 4096 and width * height <= 4000000:
+            return blob
         return None
     try:
         from PIL import Image
-        image = Image.open(io.BytesIO(blob))
-        image.thumbnail((400, 240))
-        out = io.BytesIO()
-        image.convert('RGBA').save(out, 'PNG')
-        return out.getvalue()
+        with Image.open(io.BytesIO(blob)) as image:
+            if image.format not in ('JPEG', 'WEBP', 'GIF') or image.width * image.height > 4000000:
+                return None
+            image.thumbnail((400, 240))
+            out = io.BytesIO()
+            image.convert('RGBA').save(out, 'PNG')
+            return out.getvalue()
     except Exception:
-        pass
-    converter = command_exists('convert') or command_exists('magick')
-    if not converter:
         return None
-    tempin = tempfile.NamedTemporaryFile(prefix='simpleepg_icon_', suffix='.bin', delete=False)
-    output = tempin.name + '.png'
-    try:
-        tempin.write(blob)
-        tempin.close()
-        code, _result = run_command([converter, tempin.name, '-resize', '400x240>', 'png:' + output], timeout=12)
-        if code == 0 and os.path.exists(output) and os.path.getsize(output) <= MAX_ICON:
-            with open(output, 'rb') as handle:
-                result = handle.read(MAX_ICON + 1)
-                return result if result.startswith(PNG_HEADER) else None
-    except Exception:
-        pass
-    finally:
-        try:
-            os.unlink(tempin.name)
-        except Exception:
-            pass
-        try:
-            os.unlink(output)
-        except Exception:
-            pass
-    return None
 
 
 def _write_new_png(destination, blob):
@@ -244,42 +145,32 @@ def _icon_map(xml_path, selected_ids):
     return result
 
 
-def _catalog_index(names, ids):
-    """Download official iptv-org metadata only when a local icon is absent.
-
-    Avoid retaining whole catalogues on the receiver. No stream URLs or
-    provider credentials are ever sent to the catalogue API.
-    """
-    raw_channels = _fetch(CATALOG_CHANNELS, MAX_CATALOG, 20)
-    raw_logos = _fetch(CATALOG_LOGOS, MAX_CATALOG, 20)
-    if not raw_channels or not raw_logos:
-        return {}, {}
-    channel_names = {}
-    selected = set()
-    try:
-        for entry in json.loads(raw_channels.decode('utf-8')):
-            cid = to_text(entry.get('id'))
-            variants = [entry.get('name')] + (entry.get('alt_names') or [])
-            if cid in ids or any(compact_name(v) in names for v in variants if v):
-                selected.add(cid)
-                for variant in variants:
-                    key = compact_name(variant)
-                    if key in names:
-                        channel_names.setdefault(key, set()).add(cid)
-        candidates = {}
-        for logo in json.loads(raw_logos.decode('utf-8')):
-            cid = to_text(logo.get('channel'))
-            if cid not in selected:
+def _download_candidates(candidates, cache, attempted):
+    for url, origin in candidates:
+        if not url or not url.startswith('https://'):
+            continue
+        if url not in cache:
+            if url in attempted or len(attempted) >= MAX_DOWNLOADS:
                 continue
-            value = to_text(logo.get('url'))
-            # Prefer current PNG logos, then legacy PNG; optional converters for others.
-            score = (4 if logo.get('in_use') else 0) + (2 if logo.get('format') == 'PNG' else 0) + (1 if logo.get('feed') is None else 0)
-            current = candidates.get(cid)
-            if value and (current is None or score > current[0]):
-                candidates[cid] = (score, value)
-        return channel_names, dict((cid, data[1]) for cid, data in candidates.items())
-    except (ValueError, TypeError, AttributeError):
-        return {}, {}
+            attempted.add(url)
+            try:
+                blob = _normalized_image_bytes(aio_channels.fetch_logo(url, MAX_ICON))
+            except (OSError, ValueError):
+                blob = None
+            if not blob:
+                continue
+            cache[url] = blob
+            while len(cache) > 8:
+                cache.popitem(last=False)
+        return cache[url], origin
+    return None, ''
+
+
+def _missing(stats, name, reason):
+    stats['missing_real_logo'] += 1
+    if len(stats['missing']) < 1500:
+        label = 'IPTV' if '://' in name or '%3a//' in name.lower() else name[:120]
+        stats['missing'].append({'name': label, 'status': reason})
 
 
 def cleanup_placeholder_picons(dry_run=True):
@@ -315,7 +206,7 @@ def _write_real_png(destination, blob):
                 pass
 
 
-def install_picons(services, mappings, sat_services=None, allow_catalog=True, log_cb=None, max_new=MAX_LOGOS):
+def install_picons(services, mappings, sat_services=None, allow_catalog=True, log_cb=None, max_new=MAX_LOGOS, overrides=None):
     """Real IPTV logos only. Never create text picons or overwrite user/SAT logos.
 
     RC8-generated text placeholders are considered *missing* and can be
@@ -325,8 +216,11 @@ def install_picons(services, mappings, sat_services=None, allow_catalog=True, lo
     stats = {'directory': directory or '', 'created': 0, 'replaced': 0,
              'covered': 0, 'skipped': 0, 'missing_real_logo': 0,
              'existing_placeholders': 0, 'catalog': 0, 'xmltv': 0,
-             'local_sat': 0, 'fallback': 0, 'low_space': False}
+             'local_sat': 0, 'fallback': 0, 'low_space': False, 'missing': [],
+             'catalog_unavailable': False}
     if not directory:
+        for service in services:
+            _missing(stats, service.get('name', ''), 'directory')
         return stats
     services = [entry for entry in services if entry.get('full_ref')]
     ref_to_ids, icon_by_ref = {}, {}
@@ -337,57 +231,45 @@ def install_picons(services, mappings, sat_services=None, allow_catalog=True, lo
                 ref_to_ids.setdefault(ref, set()).add(cid)
                 if cid in images and ref not in icon_by_ref:
                     icon_by_ref[ref] = images[cid]
+    profiles = logo_profiles(services, ref_to_ids, overrides or {})
     by_srp, by_snp = {}, {}
     for entry in services:
-        identity = compact_name(entry.get('name', ''))
+        identity = (compact_name(entry.get('name', '')), profiles[entry['full_ref']])
         key = _srp(entry['full_ref'])
         if key:
             by_srp.setdefault(key, set()).add(identity)
         snp = _snp(entry.get('name', ''))
         if snp:
             by_snp.setdefault(snp, set()).add(identity)
-    local_sat = {}
+    local_sat, sat_names, sat_refs = {}, set(), set()
     for entry in sat_services or []:
         key = compact_name(entry.get('name'))
         picon = _srp(entry.get('full_ref', ''))
+        sat_names.add(_snp(entry.get('name', '')))
+        sat_refs.add(picon)
         if key and picon:
             candidate = os.path.join(directory, picon)
             if (os.path.isfile(candidate) and not os.path.islink(candidate)
                     and 0 < os.path.getsize(candidate) <= MAX_ICON
                     and not is_generated_picon(candidate)):
                 local_sat.setdefault(key, candidate)
-    wanted_names = set(compact_name(x.get('name')) for x in services if x.get('name'))
-    wanted_ids = set(y for ids in ref_to_ids.values() for y in ids)
-    cat_names, cat_logos = ({}, {})
-    # A generated placeholder must NEVER stop looking for a real logo.
-    if allow_catalog:
-        requires_online = False
-        for entry in services:
-            name, ref = entry.get('name', ''), entry['full_ref']
-            snp = _snp(name)
-            if not snp or ref in icon_by_ref or compact_name(name) in local_sat:
-                continue
-            path = os.path.join(directory, snp + '.png')
-            if not os.path.lexists(path) or is_generated_picon(path):
-                requires_online = True
-                break
-        if requires_online:
-            cat_names, cat_logos = _catalog_index(wanted_names, wanted_ids)
-    # Prefer known logos (XMLTV and local SAT) ahead of weaker catalogue hits;
-    # limits on downloads/files must not be consumed by generic placeholder rows.
-    services.sort(key=lambda x: (0 if x['full_ref'] in icon_by_ref else
-                                 1 if compact_name(x.get('name', '')) in local_sat else 2))
-    fetched = {}
+    # Load once per run, lazily after local aliases and SAT logos are tried.
+    index = None
+    wanted_names = {catalogue_title(x.get('name', ''), profiles[x['full_ref']][1]) for x in services}
+    wanted_ids = {cid for cid, _ in profiles.values() if cid}
+    fetched, attempted = OrderedDict(), set()
     for entry in services:
         ref, name = entry['full_ref'], entry.get('name') or ''
+        cid, country = profiles[ref]
         key, snp, rp = compact_name(name), _snp(name), _srp(ref)
         targets = []
-        if rp and len(by_srp.get(rp, ())) == 1:
+        if rp and rp not in sat_refs and len(by_srp.get(rp, ())) == 1:
             targets.append(rp)
-        if snp and len(snp) >= 3 and len(by_snp.get(snp, ())) == 1:
+        if snp and snp not in sat_names and len(snp) >= 3 and len(by_snp.get(snp, ())) == 1:
             targets.append(snp + '.png')
         if not targets:
             stats['skipped'] += 1
+            _missing(stats, name, 'collision')
             continue
         targets = list(dict.fromkeys(targets))
         paths = [os.path.join(directory, target) for target in targets]
@@ -410,7 +292,10 @@ def install_picons(services, mappings, sat_services=None, allow_catalog=True, lo
                         break
                 except (IOError, OSError):
                     pass
-        if not blob and key in local_sat:
+        if not blob and cid is None:
+            _missing(stats, name, 'conflict')
+            continue
+        if not blob and not cid and key in local_sat:
             try:
                 with open(local_sat[key], 'rb') as reader:
                     blob = reader.read(MAX_ICON + 1)
@@ -419,25 +304,31 @@ def install_picons(services, mappings, sat_services=None, allow_catalog=True, lo
                 origin = 'local_sat'
             except (IOError, OSError):
                 blob = None
+        reason = 'no_logo'
+        if not blob and allow_catalog:
+            if index is None and not stats['catalog_unavailable']:
+                try:
+                    index = aio_channels.load_index(wanted_names, ids=wanted_ids)
+                except (OSError, ValueError):
+                    stats['catalog_unavailable'] = True
+            options = []
+            if icon_by_ref.get(ref):
+                options.append((icon_by_ref[ref], 'xmltv'))
+            if index is not None:
+                item = index.find(catalogue_title(name, country), channel_id=cid, country=country)
+                if item and not item.get('closed') and not item.get('replaced_by'):
+                    options.extend((url, 'catalog') for url in item.get('logos', ())[:4])
+                elif not options:
+                    reason = 'no_match'
+            elif not options:
+                reason = 'catalog'
+            blob, origin = _download_candidates(options, fetched, attempted)
+            if options and not blob:
+                reason = 'limit' if len(attempted) >= MAX_DOWNLOADS else 'download'
+        elif not blob:
+            reason = 'offline'
         if not blob:
-            url = icon_by_ref.get(ref)
-            if url:
-                origin = 'xmltv'
-            else:
-                ids = sorted(ref_to_ids.get(ref, []))
-                match = [cid for cid in ids if cid in cat_logos]
-                if len(match) == 1:
-                    url = cat_logos[match[0]]
-                elif len(cat_names.get(key, set())) == 1:
-                    url = cat_logos.get(next(iter(cat_names[key])))
-                origin = 'catalog'
-            if url:
-                if url not in fetched:
-                    fetched[url] = (_normalized_image_bytes(_fetch(url, MAX_ICON))
-                                    if len(fetched) < MAX_DOWNLOADS else None)
-                blob = fetched[url]
-        if not blob:
-            stats['missing_real_logo'] += 1
+            _missing(stats, name, reason)
             continue
         written = False
         for path in missing + generated:
@@ -458,6 +349,8 @@ def install_picons(services, mappings, sat_services=None, allow_catalog=True, lo
         if written:
             stats['covered'] += 1
             stats[origin] += 1
+        else:
+            _missing(stats, name, 'limit' if stats['created'] + stats['replaced'] >= max_new else 'directory')
     if stats['low_space'] and log_cb:
         log_cb('Picony: zatrzymano zapis z powodu małej ilości wolnego miejsca.')
     if log_cb:

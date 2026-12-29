@@ -25,6 +25,7 @@ cfg = config.plugins.SimpleIPTV_EPG
 cfg.ui_language = ConfigSelection(default="auto", choices=[
     ("auto", "Automatycznie / Automatic"), ("pl", "Polski"), ("en", "English")])
 cfg.source_select = ConfigSelection(default="AUTO_AIO", choices=source_choices(cfg.ui_language.value if cfg.ui_language.value in ('pl', 'en') else get_lang()))
+cfg.aio_url = ConfigText(default="", fixed_size=False, visible_width=80)
 cfg.custom_url = ConfigText(default="https://", fixed_size=False, visible_width=80)
 cfg.auto_interval = ConfigSelection(default="24", choices=[
     ("0", "Wyłączony / Off"), ("6", "6 h"), ("12", "12 h"), ("24", "24 h"), ("48", "48 h"),
@@ -70,6 +71,7 @@ TR = {
     "title": {"pl": "Simple IPTV EPG", "en": "Simple IPTV EPG"},
     "ui_language": {"pl": "Język interfejsu", "en": "Interface language"},
     "source": {"pl": "Źródło EPG", "en": "EPG source"},
+    "aio_url": {"pl": "Adres AIO XMLTV (XML/XML.GZ)", "en": "AIO XMLTV URL (XML/XML.GZ)"},
     "custom": {"pl": "Własny URL XML/XML.GZ", "en": "Custom XML/XML.GZ URL"},
     "interval": {"pl": "Automatyczny import", "en": "Automatic import"},
     "days": {"pl": "Zakres importu (dni)", "en": "Import range (days)"},

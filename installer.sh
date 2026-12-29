@@ -4,7 +4,7 @@ set -eu
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/SimpleIPTV_EPG"
 REPO_ARCHIVE="https://github.com/OliOli2013/SimpleIPTV_EPG/archive/refs/heads/main.zip"
 PACKAGE=enigma2-plugin-extensions-simpleiptvepg
-VERSION=4.0.4-r1
+VERSION=4.1.0-r1
 umask 022
 TEMP=$(mktemp -d /tmp/simpleiptvepg.XXXXXX)
 WORK=''
@@ -38,7 +38,7 @@ for record in records:
 else:
     sys.exit(1)
 try:
-    for name in ("plugin.py", "screens.py", "worker.py", "epgimport_bridge.py"):
+    for name in ("plugin.py", "screens.py", "worker.py", "epgimport_bridge.py", "aio_identity.py", "aio_channels.py"):
         if not os.path.getsize(os.path.join(base, name)):
             sys.exit(1)
     with open(os.path.join(base, "constants.py"), encoding="utf-8") as stream:
@@ -56,10 +56,10 @@ if command -v opkg >/dev/null 2>&1 || command -v dpkg >/dev/null 2>&1; then
             exit 0
         fi
         FORMAT=ipk
-        EXPECTED=a5f135fa66c99782c52b7f7a3ffad704d4a852828c511d3d1ce5db4f5f2956b0
+        EXPECTED=4f28349bd5de8c89a433f8c109f25d75b1854e489d07ea1560b6257a50ec87f7
     else
         FORMAT=deb
-        EXPECTED=27fa27e625e12de70b43bd627944ce4369a0afd5ec60322e26c870230b16fd31
+        EXPECTED=83c09cd62567017cad24e704db675adeb8fb60ff9b9070418717eb0f4519b39e
     fi
     NAME="${PACKAGE}_${VERSION}_all.$FORMAT"
     FILE="$TEMP/$NAME"
@@ -68,9 +68,9 @@ if command -v opkg >/dev/null 2>&1 || command -v dpkg >/dev/null 2>&1; then
     FALLBACK="https://raw.githubusercontent.com/OliOli2013/SimpleIPTV_EPG/main/dist/$NAME"
     fetch_package() {
         if command -v curl >/dev/null 2>&1; then
-            curl -A "Enigma2-SimpleIPTVEPG/4.0.4" -fLsS --connect-timeout 15 --max-time 120 -o "$FILE" "$1"
+            curl -A "Enigma2-SimpleIPTVEPG/4.1.0" -fLsS --connect-timeout 15 --max-time 120 -o "$FILE" "$1"
         elif command -v wget >/dev/null 2>&1; then
-            wget -U "Enigma2-SimpleIPTVEPG/4.0.4" -T 45 -t 2 -O "$FILE" "$1"
+            wget -U "Enigma2-SimpleIPTVEPG/4.1.0" -T 45 -t 2 -O "$FILE" "$1"
         else
             echo "Brak wget lub curl."; return 1
         fi
@@ -100,7 +100,7 @@ VERIFY
     else
         dpkg -i "$FILE"
     fi
-    echo "Simple IPTV EPG 4.0.4-r1. Uruchom ponownie GUI Enigma2."
+    echo "Simple IPTV EPG 4.1.0-r1. Uruchom ponownie GUI Enigma2."
     exit 0
 fi
 # Source-only images without either package manager.
@@ -117,7 +117,7 @@ fi
 [ -s "$TEMP/code.zip" ] || { echo "Empty archive"; exit 1; }
 unzip -q "$TEMP/code.zip" -d "$TEMP"
 SRC="$TEMP/SimpleIPTV_EPG-main/src"
-[ -s "$SRC/plugin.py" ] && [ -s "$SRC/worker.py" ] && [ -s "$SRC/epgimport_bridge.py" ] || { echo "Incomplete plugin source"; exit 1; }
+[ -s "$SRC/plugin.py" ] && [ -s "$SRC/worker.py" ] && [ -s "$SRC/epgimport_bridge.py" ] && [ -s "$SRC/aio_identity.py" ] && [ -s "$SRC/aio_channels.py" ] || { echo "Incomplete plugin source"; exit 1; }
 WORK=$(mktemp -d "$(dirname "$PLUGIN_DIR")/.epg.XXXXXX")
 mkdir "$WORK/new"
 cp -a "$SRC"/. "$WORK/new/"

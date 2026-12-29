@@ -56,6 +56,7 @@ SOURCE_DEFINITIONS = [
     {"id": "IPTV_EPG_PL", "label_pl": "PL - IPTV-EPG.org (XMLTV)", "label_en": "PL - IPTV-EPG.org (XMLTV)", "urls": ["https://iptv-epg.org/files/epg-pl.xml.gz"]},
     {"id": "EPGPW_LITE", "label_pl": "GLOBAL - EPG.PW lite", "label_en": "GLOBAL - EPG.PW lite", "urls": ["https://epg.pw/xmltv/epg_lite.xml.gz"]},
     {"id": "EPGPW_ALL", "label_pl": "GLOBAL - EPG.PW full (duży plik)", "label_en": "GLOBAL - EPG.PW full (large file)", "urls": ["https://epg.pw/xmltv/epg.xml.gz"]},
+    {"id": "AIO_XMLTV", "label_pl": "AIO XMLTV – własna ramówka AIO", "label_en": "AIO XMLTV – your AIO guide", "urls": []},
     {"id": "CUSTOM", "label_pl": "--- Własny URL XML/XML.GZ ---", "label_en": "--- Custom XML/XML.GZ URL ---", "urls": []},
 ]
 

@@ -294,7 +294,7 @@ def run(worker, cfg, callback):
     update_state(last_attempt=start, last_error='', last_result='running')
     log('AIO EPG Global: rozpoznawanie kanałów IPTV…')
     scan = scan_bouquet_services(main_call=worker.bridge.call)
-    if cfg.source_select.value in ('AUTO_AIO','AIO_LISTS'):
+    if cfg.source_select.value in ('AUTO_AIO','AIO_LISTS','AIO_XMLTV'):
         from .aio_catalog import read_catalog
         from .adaptive_epg import run as run_adaptive
         return run_adaptive(worker,cfg,callback,scan,read_catalog())

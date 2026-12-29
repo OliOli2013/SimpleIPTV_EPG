@@ -6,6 +6,22 @@ from Components.Language import language
 import re
 
 TRANSLATIONS = {
+    'Raport braków EPG i piconów': 'Missing EPG and picons',
+    'Sprzeczne identyfikatory lub regiony.': 'Conflicting identifiers or regions.',
+    'Wspólna nazwa pliku z innym kanałem.': 'File name shared by other services.',
+    'Wyszukiwanie internetowe wyłączone.': 'Online search disabled.',
+    'Nie można zapisać piconu. Sprawdź wolne miejsce.': 'Cannot write a picon. Check free space.',
+    'Katalog chwilowo niedostępny.': 'Catalogue temporarily unavailable.',
+    'Brak poprawnego obrazu pod dostępnymi adresami.': 'No valid image at the available addresses.',
+    'Limit operacji. Uruchom uzupełnianie ponownie.': 'Operation limit reached. Run the task again.',
+    'Brak jednoznacznego dopasowania w katalogu.': 'No unique catalogue match.',
+    'Brak logo stacji.': 'No channel logo.',
+    'Braki z ostatnich operacji • OK wyświetla powód': 'Missing entries • OK for details',
+    'W ostatnich raportach nie ma braków.': 'No missing entries in the latest reports.',
+    'Najpierw uruchom import EPG lub uzupełnianie piconów.': 'Run an EPG or picon import first.',
+    'Brak źródła dla tej stacji.': 'No source for this channel.',
+    'Wspólna referencja różnych kanałów IPTV.': 'Different IPTV channels share the same service reference.',
+    'Ustaw adres AIO XMLTV w ustawieniach źródła.': 'Enter the AIO XMLTV address in source settings.',
     'Picony: %s nowych, %s zastąpionych atrap, %s usług bez źródła logo.': 'Picons: %s new, %s placeholders replaced, %s services without genuine logos.',
     'Uzupełnij prawdziwe picony IPTV (bez atrap)': 'Find genuine IPTV logos (no placeholders)',
     'Usuń picony zastępcze RC8 (tylko nasze)': 'Remove RC8 generated picons (ours only)',

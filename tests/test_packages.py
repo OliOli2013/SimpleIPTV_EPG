@@ -50,7 +50,7 @@ class Packages(unittest.TestCase):
                 self.assertEqual(content, (ROOT/'src'/name).read_bytes())
                 if name.endswith('.py'):
                     compile(content, name, 'exec')
-            self.assertTrue({'plugin.py','worker.py','screens.py','version','channel_name_index.json.gz','stream_identity_index.json.gz'} <= names)
+            self.assertTrue({'plugin.py','worker.py','screens.py','aio_identity.py','aio_channels.py','version','channel_name_index.json.gz','stream_identity_index.json.gz'} <= names)
 
     def test_installer_matches_manifest_and_runs_native_manager(self):
         import os
@@ -63,7 +63,7 @@ class Packages(unittest.TestCase):
             script = script.replace('/usr/lib/enigma2/python/Plugins/Extensions', work)
             plugin = folder / 'SimpleIPTV_EPG'
             plugin.mkdir()
-            for name in ['plugin.py','worker.py','screens.py','epgimport_bridge.py','constants.py']:
+            for name in ['plugin.py','worker.py','screens.py','epgimport_bridge.py','constants.py','aio_identity.py','aio_channels.py']:
                 (plugin/name).write_bytes((ROOT/'src'/name).read_bytes())
             for name, body in {
                 'curl': 'while test "$1" != -o; do shift; done\ncp "$FIXTURE" "$2"\n',

@@ -79,7 +79,10 @@ def pull(source,url,profiles,legacy,download,programmes,tmp,limit,days,now,deadl
         path,info=download(url,tmp,seconds=30 if deadline is None else max(1,min(48,deadline-CLOCK()-6)),limit=limit,**extra)
         if not path: return info,{},set(),wire[0]
         size=info
-        if native_ids is not None:
+        if source == 'AIO_XMLTV':
+            from .aio_identity import strict_matches
+            match = strict_matches(resolver.headers(path, deadline or CLOCK()+15), profiles, native_ids or {})
+        elif native_ids is not None:
             match={ident:(cid,120,[]) for ident,cid in native_ids.items() if ident in profiles}
         elif source in ('PlutoTV','SamsungTVPlus','Plex'):
             # Provider IDs come from that provider's actual stream path. Many
@@ -141,11 +144,24 @@ def run(worker,cfg,callback,scan,catalog,root='/etc/enigma2'):
     now=int(time.time())
     deadline=CLOCK()+280
     days=min(5,max(1,int(cfg.import_days.value or '3')))
-    all_iptv=cfg.source_select.value=='AUTO_AIO'
+    dedicated = cfg.source_select.value == 'AIO_XMLTV'
+    all_iptv=cfg.source_select.value in ('AUTO_AIO', 'AIO_XMLTV')
     targets,profiles,legacy,why,excluded,no_identity,external_bad=collect(scan,catalog,root,all_iptv=all_iptv)
     jobs=resolver.source_jobs(profiles,legacy)
     native={}
-    if all_iptv:
+    if dedicated:
+        from .aio_identity import approved
+        from .epgcore import load_overrides
+        feeds = worker._selected_sources()
+        if not feeds:
+            error = 'Ustaw adres AIO XMLTV w ustawieniach źródła.'
+            update_state(last_result='failed', last_error=error)
+            return False, {'error': error}
+        frozen = load_overrides()
+        ids = {slot: approved(targets[slot], frozen) for slot in profiles}
+        jobs = {'AIO_XMLTV': set(profiles)} if profiles else {}
+        native = {'AIO_XMLTV': (feeds[0][1], ids)}
+    elif all_iptv:
         from .native_epg import configured
         native=configured(targets,profiles)
         for src,(_url,ids) in native.items(): jobs[src]=set(ids)

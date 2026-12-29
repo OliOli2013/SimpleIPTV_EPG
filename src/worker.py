@@ -10,7 +10,7 @@ from twisted.internet import reactor
 
 from .automapper import AutoMapper
 from .compat import ensure_dir, spawn_thread, to_text
-from .constants import MAPPING_FILE, REPORT_FILE, TMP_DIR
+from .constants import MAPPING_FILE, PICON_REPORT_FILE, REPORT_FILE, TMP_DIR
 from .epgcore import (
     EPGParser, SafeEPGInjector, clone_sat_to_iptv, download_file,
     load_overrides, probe_url, safe_update_plugin, save_epg_cache_main,
@@ -91,6 +91,16 @@ class EPGWorker(object):
         source_id = cfg.source_select.value
         if source_id == "BMX_AUTO":
             return [(item["id"], item["url"], item["channels"]) for item in discover_bmx_sources()]
+        if source_id == "AIO_XMLTV":
+            from .compat import urlparse
+            url = to_text(cfg.aio_url.value).strip()
+            try:
+                parsed = urlparse(url)
+                if parsed.scheme in ('http', 'https') and parsed.hostname and not parsed.username:
+                    return [(source_id, url, None)]
+            except ValueError:
+                pass
+            return []
         if source_id == "CUSTOM":
             url = to_text(cfg.custom_url.value).strip()
             if url.startswith("http://") or url.startswith("https://"):
@@ -245,9 +255,21 @@ class EPGWorker(object):
             try:
                 scan = scan_bouquet_services(main_call=self.bridge.call)
                 services = scan.get('iptv', [])
-                result = install_picons(services, [], sat_services=scan.get('sat_services', []),
+                # Only trust a map computed from these exact services and
+                # this source, including the current provider channel file.
+                mappings = []
+                for _, url, channels in self._selected_sources():
+                    mapping, _meta = self._mapping_cache(
+                        scan.get('services_signature'), url, cfg.mapping_sensitivity.value or 'balanced',
+                        channels_signature(channels))
+                    if mapping:
+                        mappings.append((None, mapping))
+                        break
+                result = install_picons(services, mappings, sat_services=scan.get('sat_services', []),
+                    overrides=load_overrides(),
                     allow_catalog=cfg.picons_online.value,
                     log_cb=lambda msg: self._log(callback, msg))
+                atomic_write_json(dict(result, saved_at=int(time.time())), PICON_REPORT_FILE)
                 ok = True
             except Exception as error:
                 result = {'error': to_text(error)}
@@ -281,9 +303,24 @@ class EPGWorker(object):
                 sat_keys = sat_triplets(scan.get('sat_services', []))
                 protected_iptv = [item for item in iptv if triplet(item['full_ref']) not in sat_keys]
                 protected_iptv, _refstats = filter_unsafe_refs(protected_iptv)
-                fallback_map, stats = mapper.generate_mapping(protected_iptv, xml_path)
-                fallback_map, _quality = guard_mapping(fallback_map, protected_iptv, xml_path, load_overrides())
-                stats["safe_mapping"] = _quality
+                if source_id == 'AIO_XMLTV':
+                    from .adaptive_epg import collect
+                    from .aio_catalog import read_catalog
+                    from .aio_identity import strict_matches, approved
+                    from .identity_epg import headers
+                    from .global_epg import CLOCK
+                    targets, profiles = collect(scan, read_catalog(), all_iptv=True)[:2]
+                    overrides = load_overrides()
+                    fixed = {slot: approved(targets[slot], overrides) for slot in profiles}
+                    hits = strict_matches(headers(xml_path, CLOCK() + 30), profiles, fixed)
+                    fallback_map = {}
+                    for slot, (cid, _, _) in hits.items():
+                        fallback_map.setdefault(cid, []).append(targets[slot]['full_ref'])
+                    stats = {'groups': len(targets), 'matched_groups': len(hits)}
+                else:
+                    fallback_map, stats = mapper.generate_mapping(protected_iptv, xml_path)
+                    fallback_map, _quality = guard_mapping(fallback_map, protected_iptv, xml_path, load_overrides())
+                    stats["safe_mapping"] = _quality
                 native_map, native_stats = import_bmx_mapping(native_channels_path, protected_iptv)
                 mapping = combine_maps(native_map, fallback_map)
                 stats.update(native_stats)

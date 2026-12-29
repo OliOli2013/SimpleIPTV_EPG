@@ -249,7 +249,8 @@ def _scan_from_files(base="/etc/enigma2"):
                             sat_services.append(build_service_entry(current_ref, name))
         except Exception as error:
             log_message("bouquet file scan error %s: %s" % (path, error))
-    return iptv, sat_services, skipped
+    from .aio_identity import apply_sidecars
+    return apply_sidecars(iptv, base), sat_services, skipped
 
 
 def _scan_from_memory():
@@ -381,7 +382,7 @@ def scan_bouquet_services(main_call=None):
     sat_services = _merge(mem_sat, file_sat)
     digest = hashlib.sha256()
     for item in sorted(iptv, key=lambda entry: entry.get("full_ref", "")):
-        digest.update(to_bytes(item.get("full_ref", "") + "|" + item.get("norm", "") + "\n"))
+        digest.update(to_bytes(item.get("full_ref", "") + "|" + item.get("norm", "") + "|" + item.get("aio_id", "") + "\n"))
     sat_digest = hashlib.sha256()
     for item in sorted(sat_services, key=lambda entry: entry.get("full_ref", "")):
         sat_digest.update(to_bytes(item.get("full_ref", "") + "|" + item.get("norm", "") + "\n"))
